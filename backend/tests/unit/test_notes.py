@@ -5,6 +5,7 @@ note the route creates under `auth_client` is visible to `db_session` in the sam
 """
 
 import secrets
+from datetime import UTC, datetime
 from uuid import uuid4
 
 from fastapi.testclient import TestClient
@@ -185,3 +186,113 @@ def test_ac009_a_keyword_search_matches_by_title_or_content(
     miss = auth_client.get("/notes", params={"q": "no-such-keyword"})
     assert miss.status_code == 200, miss.text
     assert note_id not in [n["id"] for n in miss.json()]
+
+
+def test_ac011_signing_in_on_another_device_shows_the_current_version_of_a_note(
+    client: TestClient, db_session: Session
+) -> None:
+    """AC-011: a note created or edited on one device is available, current, when the
+    same user signs in from another device (here, a second session/token for the same
+    account, standing in for a second device)."""
+    email = _email()
+    pw = secrets.token_urlsafe(16)
+    ensure_user(db_session, email=email, password=pw, role=USER_ROLE)
+
+    device_a = client.post("/auth/login", json={"email": email, "password": pw})
+    assert device_a.status_code == 200, device_a.text
+    tok_a = device_a.json()["token"]
+
+    created = client.post("/notes", headers={"Authorization": f"Bearer {tok_a}"})
+    assert created.status_code == 201, created.text
+    note_id = created.json()["id"]
+
+    # Edited and saved on device A.
+    note = db_session.get(Note, note_id)
+    assert note is not None
+    note.title = "Trip itinerary"
+    note.content = "Flight at 9am"
+    note.updated_at = datetime.now(UTC)
+    db_session.flush()
+
+    # Signing in on another device (a fresh session for the same account) returns the
+    # current version, not the empty one that existed when it was first created.
+    device_b = client.post("/auth/login", json={"email": email, "password": pw})
+    assert device_b.status_code == 200, device_b.text
+    tok_b = device_b.json()["token"]
+
+    response = client.get(f"/notes/{note_id}", headers={"Authorization": f"Bearer {tok_b}"})
+
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["title"] == "Trip itinerary"
+    assert body["content"] == "Flight at 9am"
+
+
+def test_ac012_reopening_on_another_signed_in_device_shows_the_latest_saved_content(
+    client: TestClient, db_session: Session
+) -> None:
+    """AC-012: once a note is saved on one device, refreshing or reopening the app on
+    another already signed-in device shows the latest saved content, in both the list
+    and the single-note fetch."""
+    email = _email()
+    pw = secrets.token_urlsafe(16)
+    ensure_user(db_session, email=email, password=pw, role=USER_ROLE)
+
+    device_a = client.post("/auth/login", json={"email": email, "password": pw})
+    tok_a = device_a.json()["token"]
+    device_b = client.post("/auth/login", json={"email": email, "password": pw})
+    tok_b = device_b.json()["token"]
+
+    created = client.post("/notes", headers={"Authorization": f"Bearer {tok_a}"})
+    assert created.status_code == 201, created.text
+    note_id = created.json()["id"]
+
+    # Before any edit, device B's first look sees the still-empty note.
+    first_look = client.get("/notes", headers={"Authorization": f"Bearer {tok_b}"})
+    assert first_look.status_code == 200, first_look.text
+    first_item = next(n for n in first_look.json() if n["id"] == note_id)
+    assert first_item["title"] == ""
+
+    # Edited and saved on device A.
+    note = db_session.get(Note, note_id)
+    assert note is not None
+    note.title = "Grocery list"
+    note.content = "Milk, eggs, bread"
+    note.updated_at = datetime.now(UTC)
+    db_session.flush()
+
+    # Reopening the app on device B shows the latest saved content, in the list...
+    second_look = client.get("/notes", headers={"Authorization": f"Bearer {tok_b}"})
+    assert second_look.status_code == 200, second_look.text
+    second_item = next(n for n in second_look.json() if n["id"] == note_id)
+    assert second_item["title"] == "Grocery list"
+    assert second_item["updatedAt"] != first_item["updatedAt"]
+
+    # ...and in the single-note fetch.
+    fetched = client.get(f"/notes/{note_id}", headers={"Authorization": f"Bearer {tok_b}"})
+    assert fetched.status_code == 200, fetched.text
+    assert fetched.json()["title"] == "Grocery list"
+    assert fetched.json()["content"] == "Milk, eggs, bread"
+
+
+def test_ac011_a_note_belonging_to_another_users_account_is_never_shown_as_current(
+    client: TestClient, db_session: Session
+) -> None:
+    """NFR-005 for AC-011: "available on another device" only ever means the signed-in
+    user's own devices -- a direct reference to another user's note still 404s."""
+    tok_owner = _signed_in(client, db_session)
+    tok_other = _signed_in(client, db_session)
+
+    created = client.post("/notes", headers={"Authorization": f"Bearer {tok_owner}"})
+    assert created.status_code == 201, created.text
+    note_id = created.json()["id"]
+
+    note = db_session.get(Note, note_id)
+    assert note is not None
+    note.title = "Owner's private note"
+    note.updated_at = datetime.now(UTC)
+    db_session.flush()
+
+    response = client.get(f"/notes/{note_id}", headers={"Authorization": f"Bearer {tok_other}"})
+
+    assert response.status_code == 404, response.text

@@ -35,6 +35,33 @@ function mockInvalidSession() {
   });
 }
 
+// Dispatches GET by path, so a test can answer /auth/me, /notes and /notes/{id}
+// independently -- the Notes screen calls all three through the same generated client.
+function mockApi({
+  me = { data: CURRENT_USER, response: { status: 200 } },
+  notes = { data: [], response: { status: 200 } },
+  detail = {} as Record<string, unknown>,
+}: {
+  me?: unknown;
+  notes?: unknown;
+  detail?: Record<string, unknown>;
+} = {}) {
+  (api.GET as ReturnType<typeof vi.fn>).mockImplementation((path: string, options?: any) => {
+    if (path === "/auth/me") return Promise.resolve(me);
+    if (path === "/notes") return Promise.resolve(notes);
+    if (path === "/notes/{id}") {
+      const id = options?.params?.path?.id;
+      return Promise.resolve(
+        (detail as Record<string, unknown>)[id] ?? {
+          error: { message: "not found" },
+          response: { status: 404 },
+        },
+      );
+    }
+    return Promise.resolve({ data: undefined });
+  });
+}
+
 function renderScreen() {
   render(
     <MemoryRouter>
@@ -116,7 +143,7 @@ describe("Notes screen", () => {
     await waitFor(() => expect(api.GET).toHaveBeenCalledWith("/auth/me"));
 
     const user = userEvent.setup();
-    await user.click(screen.getByRole("button", { name: "write a new note" }));
+    await user.click(screen.getAllByRole("button", { name: "write a new note" })[0]);
 
     await waitFor(() => expect(api.POST).toHaveBeenCalledWith("/notes"));
     expect(screen.getByLabelText("title")).toHaveValue("");
@@ -135,7 +162,7 @@ describe("Notes screen", () => {
     await waitFor(() => expect(api.GET).toHaveBeenCalledWith("/auth/me"));
 
     const user = userEvent.setup();
-    await user.click(screen.getByRole("button", { name: "write a new note" }));
+    await user.click(screen.getAllByRole("button", { name: "write a new note" })[0]);
     await waitFor(() => expect(api.POST).toHaveBeenCalledWith("/notes"));
 
     await user.type(screen.getByLabelText("title"), "grocery list");
@@ -155,7 +182,7 @@ describe("Notes screen", () => {
     await waitFor(() => expect(api.GET).toHaveBeenCalledWith("/auth/me"));
 
     const user = userEvent.setup();
-    await user.click(screen.getByRole("button", { name: "write a new note" }));
+    await user.click(screen.getAllByRole("button", { name: "write a new note" })[0]);
 
     await waitFor(() => expect(api.POST).toHaveBeenCalledWith("/notes"));
     expect(
@@ -183,5 +210,192 @@ describe("Notes screen", () => {
     expect(
       screen.queryByRole("button", { name: /subscribe|upgrade|pay now|add payment method/i }),
     ).not.toBeInTheDocument();
+  });
+
+  it("[AC-011] shows a loading message while the notes list is being fetched", async () => {
+    let resolveNotes: (value: unknown) => void = () => {};
+    (api.GET as ReturnType<typeof vi.fn>).mockImplementation((path: string) => {
+      if (path === "/auth/me")
+        return Promise.resolve({ data: CURRENT_USER, response: { status: 200 } });
+      if (path === "/notes")
+        return new Promise((resolve) => {
+          resolveNotes = resolve;
+        });
+      return Promise.resolve({ data: undefined });
+    });
+    renderScreen();
+
+    expect(await screen.findByText("loading your notes…")).toBeInTheDocument();
+
+    resolveNotes({ data: [], response: { status: 200 } });
+    await waitFor(() => expect(screen.queryByText("loading your notes…")).not.toBeInTheDocument());
+  });
+
+  it("[AC-011] shows the notes currently saved on the server once signed in", async () => {
+    mockApi({
+      notes: {
+        data: [
+          { id: "n-1", title: "levain notes", updatedAt: "2026-11-30T08:00:00" },
+          { id: "n-2", title: "landlord letter", updatedAt: "2026-11-29T20:00:00" },
+        ],
+        response: { status: 200 },
+      },
+      detail: {
+        "n-1": {
+          data: {
+            id: "n-1",
+            title: "levain notes",
+            content: "<p>edited on the other device</p>",
+            createdAt: "2026-11-20T08:00:00",
+            updatedAt: "2026-11-30T08:00:00",
+          },
+          response: { status: 200 },
+        },
+      },
+    });
+    renderScreen();
+
+    const list = await screen.findByRole("list");
+    expect(within(list).getByText("levain notes")).toBeInTheDocument();
+    expect(within(list).getByText("landlord letter")).toBeInTheDocument();
+  });
+
+  it("[AC-011] shows the empty-library message when the account has no notes on the server", async () => {
+    mockApi({ notes: { data: [], response: { status: 200 } } });
+    renderScreen();
+
+    expect(await screen.findByText("nothing written yet")).toBeInTheDocument();
+  });
+
+  it("[AC-011] shows an error with a retry when the notes list cannot be loaded", async () => {
+    let callCount = 0;
+    (api.GET as ReturnType<typeof vi.fn>).mockImplementation((path: string) => {
+      if (path === "/auth/me")
+        return Promise.resolve({ data: CURRENT_USER, response: { status: 200 } });
+      if (path === "/notes") {
+        callCount += 1;
+        if (callCount === 1) {
+          return Promise.resolve({ error: { message: "boom" }, response: { status: 500 } });
+        }
+        return Promise.resolve({
+          data: [{ id: "n-1", title: "levain notes", updatedAt: "2026-11-30T08:00:00" }],
+          response: { status: 200 },
+        });
+      }
+      if (path === "/notes/{id}")
+        return Promise.resolve({
+          data: {
+            id: "n-1",
+            title: "levain notes",
+            content: "<p>hello</p>",
+            createdAt: "2026-11-20T08:00:00",
+            updatedAt: "2026-11-30T08:00:00",
+          },
+          response: { status: 200 },
+        });
+      return Promise.resolve({ data: undefined });
+    });
+    renderScreen();
+
+    expect(
+      await screen.findByText("we couldn’t load your notes just now. please try again."),
+    ).toBeInTheDocument();
+
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: "try loading notes again" }));
+
+    const list = await screen.findByRole("list");
+    expect(within(list).getByText("levain notes")).toBeInTheDocument();
+  });
+
+  it("[AC-012] opening a note loads its latest saved content from the server", async () => {
+    mockApi({
+      notes: {
+        data: [{ id: "n-1", title: "levain notes", updatedAt: "2026-11-30T08:00:00" }],
+        response: { status: 200 },
+      },
+      detail: {
+        "n-1": {
+          data: {
+            id: "n-1",
+            title: "levain notes",
+            content: "<p>updated on the other device</p>",
+            createdAt: "2026-11-20T08:00:00",
+            updatedAt: "2026-11-30T08:00:00",
+          },
+          response: { status: 200 },
+        },
+      },
+    });
+    renderScreen();
+
+    const editor = await screen.findByRole("textbox", { name: "note" });
+    await waitFor(() => expect(editor).toHaveTextContent("updated on the other device"));
+  });
+
+  it("[AC-012] switching to another note loads that note's own latest content", async () => {
+    mockApi({
+      notes: {
+        data: [
+          { id: "n-1", title: "first note", updatedAt: "2026-11-30T08:00:00" },
+          { id: "n-2", title: "second note", updatedAt: "2026-11-29T08:00:00" },
+        ],
+        response: { status: 200 },
+      },
+      detail: {
+        "n-1": {
+          data: {
+            id: "n-1",
+            title: "first note",
+            content: "<p>first content</p>",
+            createdAt: "2026-11-20T08:00:00",
+            updatedAt: "2026-11-30T08:00:00",
+          },
+          response: { status: 200 },
+        },
+        "n-2": {
+          data: {
+            id: "n-2",
+            title: "second note",
+            content: "<p>second content, edited elsewhere</p>",
+            createdAt: "2026-11-18T08:00:00",
+            updatedAt: "2026-11-29T08:00:00",
+          },
+          response: { status: 200 },
+        },
+      },
+    });
+    renderScreen();
+
+    await waitFor(() =>
+      expect(screen.getByRole("textbox", { name: "note" })).toHaveTextContent("first content"),
+    );
+
+    const user = userEvent.setup();
+    const list = screen.getByRole("list");
+    await user.click(within(list).getByText("second note"));
+
+    await waitFor(() =>
+      expect(screen.getByRole("textbox", { name: "note" })).toHaveTextContent(
+        "second content, edited elsewhere",
+      ),
+    );
+  });
+
+  it("[AC-012] shows a message when a note's latest content cannot be loaded", async () => {
+    mockApi({
+      notes: {
+        data: [{ id: "n-1", title: "levain notes", updatedAt: "2026-11-30T08:00:00" }],
+        response: { status: 200 },
+      },
+      detail: {
+        "n-1": { error: { message: "boom" }, response: { status: 500 } },
+      },
+    });
+    renderScreen();
+
+    expect(
+      await screen.findByText("we couldn’t open this note just now. please try again."),
+    ).toBeInTheDocument();
   });
 });
