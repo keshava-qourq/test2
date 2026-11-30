@@ -48,3 +48,11 @@ INVALID_CREDENTIALS = ErrorCode(
     status.HTTP_401_UNAUTHORIZED,
     "Wrong email or password.",
 )
+
+# AC-010 / NFR-005: a note that does not exist and a note owned by someone else are
+# answered identically, so a direct reference to another user's note never confirms
+# that the note exists.
+NOTE_NOT_FOUND = ErrorCode(
+    status.HTTP_404_NOT_FOUND,
+    "Note not found.",
+)

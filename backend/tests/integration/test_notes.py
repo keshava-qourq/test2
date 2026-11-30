@@ -1,8 +1,12 @@
-"""US-006: Create a note.
+"""US-006: Create a note. US-004: See only my own notes.
 
 Covers POST /notes: a signed-in user can create a new empty note ready to be filled in
 (AC-013), and once its content is saved it appears in the user's notes list, never in
 another user's list (AC-014).
+
+Also covers GET /notes and GET /notes/{id}: a signed-in user's notes list never includes
+another user's notes (AC-009), and a direct fetch of another user's note by ID is refused
+(AC-010).
 """
 
 from fastapi.testclient import TestClient
@@ -87,3 +91,71 @@ def test_tc005_cannot_save_content_into_another_users_note(client: TestClient) -
     assert listing.status_code == 200, listing.text
     ids = [note["id"] for note in listing.json()]
     assert note_a_id not in ids
+
+
+def test_tc050_notes_list_returns_only_the_signed_in_users_own_notes(
+    client: TestClient,
+) -> None:
+    pw_alice = "Alice-P4ssword!1"
+    pw_bob = "Bob-P4ssword!2"
+
+    register_alice = client.post(
+        "/auth/register", json={"email": "alice@example.com", "password": pw_alice}
+    )
+    assert register_alice.status_code == 200, register_alice.text
+    tok_alice = register_alice.json()["token"]
+
+    created_alice = client.post("/notes", headers={"Authorization": f"Bearer {tok_alice}"})
+    assert created_alice.status_code == 201, created_alice.text
+    note_a1_id = created_alice.json()["id"]
+
+    register_bob = client.post(
+        "/auth/register", json={"email": "bob@example.com", "password": pw_bob}
+    )
+    assert register_bob.status_code == 200, register_bob.text
+    tok_bob = register_bob.json()["token"]
+
+    created_bob = client.post("/notes", headers={"Authorization": f"Bearer {tok_bob}"})
+    assert created_bob.status_code == 201, created_bob.text
+    note_b1_id = created_bob.json()["id"]
+
+    listing = client.get("/notes", headers={"Authorization": f"Bearer {tok_alice}"})
+    assert listing.status_code == 200, listing.text
+    ids = [note["id"] for note in listing.json()]
+
+    assert ids == [note_a1_id]
+    assert note_b1_id not in ids
+
+
+def test_tc052_direct_fetch_of_another_users_note_by_id_is_refused(
+    client: TestClient,
+) -> None:
+    pw_carol = "Carol-P4ssword!3"
+    pw_dave = "Dave-P4ssword!4"
+
+    register_carol = client.post(
+        "/auth/register", json={"email": "carol@example.com", "password": pw_carol}
+    )
+    assert register_carol.status_code == 200, register_carol.text
+    tok_carol = register_carol.json()["token"]
+
+    created_carol = client.post("/notes", headers={"Authorization": f"Bearer {tok_carol}"})
+    assert created_carol.status_code == 201, created_carol.text
+    note_c1_id = created_carol.json()["id"]
+
+    register_dave = client.post(
+        "/auth/register", json={"email": "dave@example.com", "password": pw_dave}
+    )
+    assert register_dave.status_code == 200, register_dave.text
+    tok_dave = register_dave.json()["token"]
+
+    fetched = client.get(f"/notes/{note_c1_id}", headers={"Authorization": f"Bearer {tok_dave}"})
+
+    assert fetched.status_code == 404, fetched.text
+    assert "Private" not in fetched.text
+
+    still_carols = client.get(
+        f"/notes/{note_c1_id}", headers={"Authorization": f"Bearer {tok_carol}"}
+    )
+    assert still_carols.status_code == 200, still_carols.text
+    assert still_carols.json()["id"] == note_c1_id

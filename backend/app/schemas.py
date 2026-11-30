@@ -53,3 +53,12 @@ class NoteResponse(ApiModel):
     content: str
     created_at: datetime
     updated_at: datetime
+
+
+class NoteListItem(ApiModel):
+    """AC-009: one row of the signed-in user's notes list -- its title and when it was
+    last edited, never its content."""
+
+    id: str
+    title: str
+    updated_at: datetime
