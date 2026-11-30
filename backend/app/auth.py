@@ -25,11 +25,15 @@ from sqlalchemy.orm import Session
 
 from app.api_model import ApiModel
 from app.database import get_db
-from app.models import User
+from app.errors import INVALID_CREDENTIALS
+from app.models import User, UserSession
 
 ADMIN_ROLE = "admin"
 USER_ROLE = "user"
 TOKEN_LIFETIME = timedelta(hours=12)
+# AC-008 / NFR-003: the configured expiry period. A session inactive longer than this is
+# no longer valid, whatever its JWT's own (longer) expiry says.
+SESSION_INACTIVITY_TIMEOUT = timedelta(minutes=int(os.getenv("SESSION_INACTIVITY_MINUTES", "30")))
 
 _ALGORITHM = "HS256"
 _SECRET = os.getenv("JWT_SECRET_KEY") or secrets.token_urlsafe(32)
@@ -90,10 +94,27 @@ def ensure_user(session: Session, *, email: str, password: str, role: str) -> bo
     return True
 
 
-def issue_token(user: User) -> str:
+def issue_token(session: Session, user: User) -> str:
+    """Issue a bearer token, and the sessions row (AC-007, AC-008) behind it.
+
+    The caller commits: this only adds and flushes, so it can take part in whatever
+    transaction the route is already running.
+    """
     now = datetime.now(UTC)
+    jti = str(uuid4())
+    session.add(
+        UserSession(
+            id=jti,
+            user_id=str(getattr(user, _KEY)),
+            created_at=now,
+            last_active_at=now,
+            revoked_at=None,
+        )
+    )
+    session.flush()
     claims = {
         "sub": str(getattr(user, _KEY)),
+        "jti": jti,
         "role": user.role,
         "iat": now,
         "exp": now + TOKEN_LIFETIME,
@@ -109,30 +130,63 @@ def _refused() -> HTTPException:
     )
 
 
-def current_user(
+def current_session(
     credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(_bearer)],
     session: Annotated[Session, Depends(get_db)],
-) -> User:
-    """The signed-in user. Add `Depends(current_user)` to any route that needs one."""
+) -> UserSession:
+    """The sessions row behind the bearer token.
+
+    AC-007 (revoked at sign-out) and AC-008 (invalid once inactive beyond
+    SESSION_INACTIVITY_TIMEOUT) are both enforced here, so every route that reaches
+    notes through `current_user`, and `/auth/logout` itself, share one place that
+    decides a token is still good. A session still good has its activity bumped.
+    """
     if credentials is None:
         raise _refused()
     try:
         claims = jwt.decode(credentials.credentials, _SECRET, algorithms=[_ALGORITHM])
-        key = _KEY_COLUMN.type.python_type(claims["sub"])
-    except (jwt.PyJWTError, KeyError, TypeError, ValueError):
+        jti = claims["jti"]
+    except (jwt.PyJWTError, KeyError):
         raise _refused() from None
-    user = session.get(User, key)
+    record = session.get(UserSession, jti)
+    if record is None or record.revoked_at is not None:
+        raise _refused()
+    now = datetime.now(UTC)
+    last_active = record.last_active_at
+    if last_active.tzinfo is None:
+        last_active = last_active.replace(tzinfo=UTC)
+    if now - last_active > SESSION_INACTIVITY_TIMEOUT:
+        raise _refused()
+    record.last_active_at = now
+    session.commit()
+    return record
+
+
+def current_user(
+    record: Annotated[UserSession, Depends(current_session)],
+    session: Annotated[Session, Depends(get_db)],
+) -> User:
+    """The signed-in user. Add `Depends(current_user)` to any route that needs one."""
+    user = session.get(User, record.user_id)
     if user is None:
         raise _refused()
     return user
 
 
-@router.post("/login")
+@router.post(
+    "/login",
+    response_model=LoginResponse,
+    responses={INVALID_CREDENTIALS.status_code: INVALID_CREDENTIALS.response()},
+)
 def login(body: LoginRequest, session: Annotated[Session, Depends(get_db)]) -> LoginResponse:
+    # AC-006 / NFR-004: the same error, whether the email does not exist or the
+    # password does not match it, so the response never reveals which was wrong.
     user = find_user(session, body.email.strip())
     if user is None or not verify_password(body.password, user.password_hash or ""):
-        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Wrong email or password.")
-    return LoginResponse(token=issue_token(user))
+        raise INVALID_CREDENTIALS()
+    token = issue_token(session, user)
+    session.commit()
+    return LoginResponse(token=token)
 
 
 @router.get("/me")

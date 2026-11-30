@@ -6,159 +6,161 @@ import * as UI from "@/lib/ui";
 import { Icons } from "@/lib/icons";
 import { brand } from "@/lib/brand";
 import { useNavigate } from "@/lib/navigate";
+import { api } from "@/api/client";
+import { clearSessionToken } from "@/lib/api";
 
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
 const { Button, Input, Label, Badge, Empty } = UI;
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
 const { Plus, Search, Check, X, Clock, Trash, ArrowLeft, AlertCircle } = Icons;
 
-const NOW = new Date('2026-11-30T09:24:00');
+const NOW = new Date("2026-11-30T09:24:00");
 
-const INK = '#46412f';
-const GOLD = '#b5964a';
-const CREAM = '#faf7ec';
+const INK = "#46412f";
+const GOLD = "#b5964a";
+const CREAM = "#faf7ec";
 
 const tint = (a) => `rgba(70, 65, 47, ${a})`;
 
 const SEED_TAGS = [
-  { id: 't-garden', name: 'garden' },
-  { id: 't-recipes', name: 'recipes' },
-  { id: 't-work', name: 'work' },
-  { id: 't-reading', name: 'reading' },
-  { id: 't-admin', name: 'admin' },
-  { id: 't-ideas', name: 'ideas' },
+  { id: "t-garden", name: "garden" },
+  { id: "t-recipes", name: "recipes" },
+  { id: "t-work", name: "work" },
+  { id: "t-reading", name: "reading" },
+  { id: "t-admin", name: "admin" },
+  { id: "t-ideas", name: "ideas" },
 ];
 
 const SEED_NOTES = [
   {
-    id: 'n-8841',
-    user_id: 'u-wren',
-    title: 'greenhouse winter sowing plan',
+    id: "n-8841",
+    user_id: "u-wren",
+    title: "greenhouse winter sowing plan",
     content:
-      '<h3>february trays</h3><p>Start the <strong>broad beans</strong> under the bench where it stays above four degrees overnight.</p><ul><li>aquadulce claudia — 2 trays, 12 cells each</li><li>sweet peas, soaked overnight first</li><li>onion sets, only if the frost breaks early</li></ul><p>Ask Dermot whether the second cold frame is free in March.</p>',
-    tags: ['t-garden', 't-ideas'],
-    created_at: '2026-11-08T10:02:00',
-    last_edited_at: '2026-11-30T08:51:00',
+      "<h3>february trays</h3><p>Start the <strong>broad beans</strong> under the bench where it stays above four degrees overnight.</p><ul><li>aquadulce claudia — 2 trays, 12 cells each</li><li>sweet peas, soaked overnight first</li><li>onion sets, only if the frost breaks early</li></ul><p>Ask Dermot whether the second cold frame is free in March.</p>",
+    tags: ["t-garden", "t-ideas"],
+    created_at: "2026-11-08T10:02:00",
+    last_edited_at: "2026-11-30T08:51:00",
   },
   {
-    id: 'n-8837',
-    user_id: 'u-wren',
-    title: 'sourdough — 70% hydration log',
+    id: "n-8837",
+    user_id: "u-wren",
+    title: "sourdough — 70% hydration log",
     content:
-      '<h3>bake eleven</h3><p>Levain was slow. Kitchen sat at 17°C all evening, so bulk ran to <strong>six hours</strong> instead of four and a half.</p><ol><li>autolyse 45 min</li><li>three sets of coil folds, 30 min apart</li><li>cold retard overnight, 14 hrs</li></ol><p>Crumb open but the base caught. Drop the stone a shelf next time.</p>',
-    tags: ['t-recipes'],
-    created_at: '2026-11-21T08:40:00',
-    last_edited_at: '2026-11-30T07:12:00',
+      "<h3>bake eleven</h3><p>Levain was slow. Kitchen sat at 17°C all evening, so bulk ran to <strong>six hours</strong> instead of four and a half.</p><ol><li>autolyse 45 min</li><li>three sets of coil folds, 30 min apart</li><li>cold retard overnight, 14 hrs</li></ol><p>Crumb open but the base caught. Drop the stone a shelf next time.</p>",
+    tags: ["t-recipes"],
+    created_at: "2026-11-21T08:40:00",
+    last_edited_at: "2026-11-30T07:12:00",
   },
   {
-    id: 'n-8829',
-    user_id: 'u-wren',
-    title: 'q1 planning — things to stop doing',
+    id: "n-8829",
+    user_id: "u-wren",
+    title: "q1 planning — things to stop doing",
     content:
-      '<h3>stop</h3><ul><li>the thursday status call nobody reads notes from</li><li>duplicating the roadmap in two places</li></ul><h3>keep</h3><p><strong>Fortnightly customer calls.</strong> They are the only reason we caught the renewal problem in October.</p>',
-    tags: ['t-work'],
-    created_at: '2026-11-18T14:20:00',
-    last_edited_at: '2026-11-29T21:40:00',
+      "<h3>stop</h3><ul><li>the thursday status call nobody reads notes from</li><li>duplicating the roadmap in two places</li></ul><h3>keep</h3><p><strong>Fortnightly customer calls.</strong> They are the only reason we caught the renewal problem in October.</p>",
+    tags: ["t-work"],
+    created_at: "2026-11-18T14:20:00",
+    last_edited_at: "2026-11-29T21:40:00",
   },
   {
-    id: 'n-8820',
-    user_id: 'u-wren',
-    title: 'letter to the landlord re: the back gate',
+    id: "n-8820",
+    user_id: "u-wren",
+    title: "letter to the landlord re: the back gate",
     content:
-      '<p>Third request since <strong>August</strong>. The latch has rusted through and the gate swings open in any wind over 30km/h.</p><ol><li>photos taken 14 nov</li><li>repair quote from Keane &amp; Sons: €180</li><li>ask whether it comes out of the deposit or the maintenance budget</li></ol>',
-    tags: ['t-admin'],
-    created_at: '2026-10-02T09:15:00',
-    last_edited_at: '2026-11-28T16:05:00',
+      "<p>Third request since <strong>August</strong>. The latch has rusted through and the gate swings open in any wind over 30km/h.</p><ol><li>photos taken 14 nov</li><li>repair quote from Keane &amp; Sons: €180</li><li>ask whether it comes out of the deposit or the maintenance budget</li></ol>",
+    tags: ["t-admin"],
+    created_at: "2026-10-02T09:15:00",
+    last_edited_at: "2026-11-28T16:05:00",
   },
   {
-    id: 'n-8812',
-    user_id: 'u-wren',
-    title: 'books finished in 2026',
+    id: "n-8812",
+    user_id: "u-wren",
+    title: "books finished in 2026",
     content:
-      '<h3>favourites so far</h3><ul><li><strong>The Hare with Amber Eyes</strong> — de Waal, finished in March</li><li>Orbital — Harvey, read in one sitting on the ferry</li><li>The Immeasurable World — Jamie</li></ul><p>Fourteen altogether. Two abandoned without guilt.</p>',
-    tags: ['t-reading'],
-    created_at: '2026-01-04T20:00:00',
-    last_edited_at: '2026-11-27T19:30:00',
+      "<h3>favourites so far</h3><ul><li><strong>The Hare with Amber Eyes</strong> — de Waal, finished in March</li><li>Orbital — Harvey, read in one sitting on the ferry</li><li>The Immeasurable World — Jamie</li></ul><p>Fourteen altogether. Two abandoned without guilt.</p>",
+    tags: ["t-reading"],
+    created_at: "2026-01-04T20:00:00",
+    last_edited_at: "2026-11-27T19:30:00",
   },
   {
-    id: 'n-8803',
-    user_id: 'u-wren',
-    title: 'soup: leek, potato, far too much pepper',
+    id: "n-8803",
+    user_id: "u-wren",
+    title: "soup: leek, potato, far too much pepper",
     content:
-      '<p>Rescued it with cream and a second potato. Writing it down so I do not repeat the mistake.</p><ul><li>four leeks, whites only</li><li>two floury potatoes</li><li><strong>pepper: half a teaspoon, not a half palm</strong></li></ul>',
-    tags: ['t-recipes', 't-ideas'],
-    created_at: '2026-11-25T18:30:00',
-    last_edited_at: '2026-11-25T18:48:00',
+      "<p>Rescued it with cream and a second potato. Writing it down so I do not repeat the mistake.</p><ul><li>four leeks, whites only</li><li>two floury potatoes</li><li><strong>pepper: half a teaspoon, not a half palm</strong></li></ul>",
+    tags: ["t-recipes", "t-ideas"],
+    created_at: "2026-11-25T18:30:00",
+    last_edited_at: "2026-11-25T18:48:00",
   },
   {
-    id: 'n-8791',
-    user_id: 'u-wren',
-    title: 'bike service — what the shop said',
+    id: "n-8791",
+    user_id: "u-wren",
+    title: "bike service — what the shop said",
     content:
-      '<p>Chain at <strong>0.75 wear</strong>, replace before spring. Rear hub needs a bearing but it will hold until the dry months.</p><ol><li>chain + cassette: €95</li><li>hub service: €60</li></ol><p>Booked for 9 January, Tuesday morning.</p>',
-    tags: ['t-admin'],
-    created_at: '2026-11-21T10:05:00',
-    last_edited_at: '2026-11-21T10:15:00',
+      "<p>Chain at <strong>0.75 wear</strong>, replace before spring. Rear hub needs a bearing but it will hold until the dry months.</p><ol><li>chain + cassette: €95</li><li>hub service: €60</li></ol><p>Booked for 9 January, Tuesday morning.</p>",
+    tags: ["t-admin"],
+    created_at: "2026-11-21T10:05:00",
+    last_edited_at: "2026-11-21T10:15:00",
   },
   {
-    id: 'n-8775',
-    user_id: 'u-wren',
-    title: 'names for the allotment hens',
+    id: "n-8775",
+    user_id: "u-wren",
+    title: "names for the allotment hens",
     content:
-      '<h3>shortlist</h3><ul><li>Maeve — the loud one</li><li>Biddy</li><li>Hildegard, for the speckled hen</li></ul><p>Niamh votes against Hildegard. Vote again at the weekend.</p>',
-    tags: ['t-garden'],
-    created_at: '2026-11-14T07:50:00',
-    last_edited_at: '2026-11-14T08:02:00',
+      "<h3>shortlist</h3><ul><li>Maeve — the loud one</li><li>Biddy</li><li>Hildegard, for the speckled hen</li></ul><p>Niamh votes against Hildegard. Vote again at the weekend.</p>",
+    tags: ["t-garden"],
+    created_at: "2026-11-14T07:50:00",
+    last_edited_at: "2026-11-14T08:02:00",
   },
 ];
 
-const ACCOUNT_EMAIL = 'wren.hollis@fastmail.com';
+const ACCOUNT_EMAIL = "wren.hollis@fastmail.com";
 
 function timeAgo(iso) {
   const d = new Date(iso);
   const mins = Math.round((NOW.getTime() - d.getTime()) / 60000);
-  if (mins < 1) return 'just now';
-  if (mins < 60) return mins + ' min ago';
+  if (mins < 1) return "just now";
+  if (mins < 60) return mins + " min ago";
   const hrs = Math.round(mins / 60);
-  if (hrs < 24) return hrs + (hrs === 1 ? ' hr ago' : ' hrs ago');
+  if (hrs < 24) return hrs + (hrs === 1 ? " hr ago" : " hrs ago");
   const days = Math.round(hrs / 24);
-  if (days === 1) return 'yesterday';
-  if (days < 7) return days + ' days ago';
-  return d
-    .toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })
-    .toLowerCase();
+  if (days === 1) return "yesterday";
+  if (days < 7) return days + " days ago";
+  return d.toLocaleDateString("en-GB", { day: "numeric", month: "short" }).toLowerCase();
 }
 
 function stripHtml(html) {
-  if (typeof document === 'undefined') return '';
-  const el = document.createElement('div');
-  el.innerHTML = html || '';
-  return (el.textContent || '').replace(/\s+/g, ' ').trim();
+  if (typeof document === "undefined") return "";
+  const el = document.createElement("div");
+  el.innerHTML = html || "";
+  return (el.textContent || "").replace(/\s+/g, " ").trim();
 }
 
 export default function Screen() {
   const navigate = useNavigate();
   const [notes, setNotes] = React.useState(
-    SEED_NOTES.map((n) => ({ ...n, content_text: stripHtml(n.content) }))
+    SEED_NOTES.map((n) => ({ ...n, content_text: stripHtml(n.content) })),
   );
   const [tags, setTags] = React.useState(SEED_TAGS);
-  const [selectedId, setSelectedId] = React.useState('n-8841');
-  const [query, setQuery] = React.useState('');
+  const [selectedId, setSelectedId] = React.useState("n-8841");
+  const [query, setQuery] = React.useState("");
   const [activeTag, setActiveTag] = React.useState(null);
-  const [saveState, setSaveState] = React.useState('rest'); // rest | saving | saved | local
-  const [syncState, setSyncState] = React.useState('stale'); // stale | syncing | error | synced
+  const [saveState, setSaveState] = React.useState("rest"); // rest | saving | saved | local
+  const [syncState, setSyncState] = React.useState("stale"); // stale | syncing | error | synced
   const [dialog, setDialog] = React.useState(null); // null | 'delete' | 'signout'
-  const [tagDraft, setTagDraft] = React.useState('');
-  const [tagError, setTagError] = React.useState('');
+  const [tagDraft, setTagDraft] = React.useState("");
+  const [tagError, setTagError] = React.useState("");
   const [formats, setFormats] = React.useState({ bold: false, h3: false, ul: false, ol: false });
-  const [pane, setPane] = React.useState('list'); // mobile only
+  const [pane, setPane] = React.useState("list"); // mobile only
+  const [creating, setCreating] = React.useState(false);
+  const [createError, setCreateError] = React.useState("");
 
   const editorRef = React.useRef(null);
   const titleRef = React.useRef(null);
   const saveTimer = React.useRef(null);
   const syncTimer = React.useRef(null);
   const syncAttempts = React.useRef(0);
-  const syncStateRef = React.useRef('stale');
+  const syncStateRef = React.useRef("stale");
   const focusNew = React.useRef(false);
   const dialogBtn = React.useRef(null);
 
@@ -181,18 +183,54 @@ export default function Screen() {
   React.useEffect(() => {
     if (!dialog) return;
     const onKey = (e) => {
-      if (e.key === 'Escape') setDialog(null);
+      if (e.key === "Escape") setDialog(null);
     };
-    window.addEventListener('keydown', onKey);
+    window.addEventListener("keydown", onKey);
     if (dialogBtn.current) dialogBtn.current.focus();
-    return () => window.removeEventListener('keydown', onKey);
+    return () => window.removeEventListener("keydown", onKey);
   }, [dialog]);
+
+  // AC-008: before showing notes, confirm the session is still valid. A session that
+  // has gone invalid (expired from inactivity, or revoked) is reported by the API as
+  // unauthorized, and that sends the visitor back to sign in rather than their notes.
+  React.useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const { data } = await api.GET("/auth/me");
+        if (!cancelled && !data) {
+          clearSessionToken();
+          navigate("sign-in");
+        }
+      } catch {
+        // A network hiccup is not a session expiry: stay put and let a retry recover.
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // AC-007: sign out ends the session immediately. The server call revokes the bearer
+  // token; the session is cleared locally and the visitor sent back to sign in either
+  // way, so a token the server could not reach stays unusable here too.
+  const signOut = async () => {
+    try {
+      await api.POST("/auth/logout");
+    } catch {
+      // The session still ends locally even when the request itself fails.
+    }
+    clearSessionToken();
+    setDialog(null);
+    navigate("sign-in");
+  };
 
   const selected = notes.find((n) => n.id === selectedId) || null;
 
   const tagName = (id) => {
     const t = tags.find((x) => x.id === id);
-    return t ? t.name : 'tag';
+    return t ? t.name : "tag";
   };
 
   const countFor = (tagId) => notes.filter((n) => n.tags.indexOf(tagId) !== -1).length;
@@ -204,18 +242,18 @@ export default function Screen() {
       if (!q) return true;
       return (
         n.title.toLowerCase().indexOf(q) !== -1 ||
-        (n.content_text || '').toLowerCase().indexOf(q) !== -1
+        (n.content_text || "").toLowerCase().indexOf(q) !== -1
       );
     })
     .sort((a, b) => new Date(b.last_edited_at) - new Date(a.last_edited_at));
 
   const scheduleSave = () => {
-    setSaveState('saving');
+    setSaveState("saving");
     if (saveTimer.current) clearTimeout(saveTimer.current);
     saveTimer.current = setTimeout(() => {
       const stamp = new Date().toISOString();
       setNotes((ns) => ns.map((n) => (n.id === selectedId ? { ...n, last_edited_at: stamp } : n)));
-      setSaveState(syncStateRef.current === 'error' ? 'local' : 'saved');
+      setSaveState(syncStateRef.current === "error" ? "local" : "saved");
     }, 900);
   };
 
@@ -226,12 +264,12 @@ export default function Screen() {
 
   const refreshFormats = () => {
     try {
-      const block = (document.queryCommandValue('formatBlock') || '').toLowerCase();
+      const block = (document.queryCommandValue("formatBlock") || "").toLowerCase();
       setFormats({
-        bold: document.queryCommandState('bold'),
-        ul: document.queryCommandState('insertUnorderedList'),
-        ol: document.queryCommandState('insertOrderedList'),
-        h3: block.indexOf('h3') !== -1,
+        bold: document.queryCommandState("bold"),
+        ul: document.queryCommandState("insertUnorderedList"),
+        ol: document.queryCommandState("insertOrderedList"),
+        h3: block.indexOf("h3") !== -1,
       });
     } catch (e) {
       /* selection not in editor */
@@ -256,32 +294,48 @@ export default function Screen() {
     pullEditor();
   };
 
-  const createNote = () => {
-    const id = 'n-' + Math.floor(Math.random() * 9000 + 1000);
-    const stamp = new Date().toISOString();
-    const note = {
-      id,
-      user_id: 'u-wren',
-      title: '',
-      content: '',
-      content_text: '',
-      tags: activeTag ? [activeTag] : [],
-      created_at: stamp,
-      last_edited_at: stamp,
-    };
-    setNotes((ns) => [note, ...ns]);
-    setSelectedId(id);
-    setSaveState('rest');
-    setQuery('');
-    setPane('editor');
-    focusNew.current = true;
+  // AC-013: creating a note opens an empty note, ready to type a title and content, by
+  // asking the API for one (it takes no input of its own — the note is created empty).
+  // AC-014: once that note is saved it belongs in the notes list, so it is unshifted in
+  // straight away rather than waiting on a later refetch.
+  const createNote = async () => {
+    if (creating) return;
+    setCreateError("");
+    setCreating(true);
+    try {
+      const { data, error } = await api.POST("/notes");
+      if (error || !data) {
+        setCreateError("we couldn’t start a new note just now. please try again.");
+        return;
+      }
+      const note = {
+        id: data.id,
+        user_id: "u-wren",
+        title: data.title,
+        content: data.content,
+        content_text: stripHtml(data.content),
+        tags: activeTag ? [activeTag] : [],
+        created_at: data.createdAt,
+        last_edited_at: data.updatedAt,
+      };
+      setNotes((ns) => [note, ...ns]);
+      setSelectedId(note.id);
+      setSaveState("rest");
+      setQuery("");
+      setPane("editor");
+      focusNew.current = true;
+    } catch {
+      setCreateError("we couldn’t start a new note just now. please try again.");
+    } finally {
+      setCreating(false);
+    }
   };
 
   const openNote = (id) => {
     if (saveTimer.current) clearTimeout(saveTimer.current);
     setSelectedId(id);
-    setSaveState('rest');
-    setPane('editor');
+    setSaveState("rest");
+    setPane("editor");
   };
 
   const confirmDelete = () => {
@@ -289,31 +343,34 @@ export default function Screen() {
     setNotes(rest);
     setDialog(null);
     setSelectedId(rest.length ? rest[0].id : null);
-    setSaveState('rest');
-    setPane('list');
+    setSaveState("rest");
+    setPane("list");
   };
 
   const attachTag = (rawName) => {
     const name = rawName.trim().toLowerCase();
     if (!name) {
-      setTagError('give the tag a name first');
+      setTagError("give the tag a name first");
       return;
     }
     if (name.length > 24) {
-      setTagError('tags work best under 24 characters');
+      setTagError("tags work best under 24 characters");
       return;
     }
     let tag = tags.find((t) => t.name === name);
     if (!tag) {
-      tag = { id: 't-' + name.replace(/[^a-z0-9]+/g, '-') + '-' + Math.floor(Math.random() * 900), name };
+      tag = {
+        id: "t-" + name.replace(/[^a-z0-9]+/g, "-") + "-" + Math.floor(Math.random() * 900),
+        name,
+      };
       setTags((ts) => [...ts, tag]);
     }
     if (selected && selected.tags.indexOf(tag.id) !== -1) {
-      setTagError('“' + name + '” is already on this note');
+      setTagError("“" + name + "” is already on this note");
       return;
     }
-    setTagError('');
-    setTagDraft('');
+    setTagError("");
+    setTagDraft("");
     patchNote({ tags: selected ? [...selected.tags, tag.id] : [tag.id] });
   };
 
@@ -324,40 +381,39 @@ export default function Screen() {
   };
 
   const runSync = () => {
-    if (syncState === 'syncing') return;
-    setSyncState('syncing');
+    if (syncState === "syncing") return;
+    setSyncState("syncing");
     if (syncTimer.current) clearTimeout(syncTimer.current);
     syncTimer.current = setTimeout(() => {
       syncAttempts.current += 1;
       if (syncAttempts.current === 1) {
-        setSyncState('error');
-        setSaveState((s) => (s === 'saved' ? 'local' : s));
+        setSyncState("error");
+        setSaveState((s) => (s === "saved" ? "local" : s));
       } else {
-        setSyncState('synced');
-        setSaveState((s) => (s === 'local' ? 'saved' : s));
+        setSyncState("synced");
+        setSaveState((s) => (s === "local" ? "saved" : s));
       }
     }, 1200);
   };
 
   const panelArch = {
-    borderTopLeftRadius: '50% 56px',
-    borderTopRightRadius: '50% 56px',
+    borderTopLeftRadius: "50% 56px",
+    borderTopRightRadius: "50% 56px",
     borderBottomLeftRadius: brand.radius,
     borderBottomRightRadius: brand.radius,
-    border: '1px solid ' + tint(0.14),
+    border: "1px solid " + tint(0.14),
   };
 
   const focusable =
-    'focus:outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 transition-colors';
+    "focus:outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 transition-colors";
 
-  const pillBase =
-    'inline-flex items-center gap-2 rounded-full px-4 py-2 text-sm ' + focusable;
+  const pillBase = "inline-flex items-center gap-2 rounded-full px-4 py-2 text-sm " + focusable;
 
   const saveCopy = {
-    rest: selected ? 'last saved ' + timeAgo(selected.last_edited_at) : '',
-    saving: 'saving…',
-    saved: 'saved just now',
-    local: 'saved on this device',
+    rest: selected ? "last saved " + timeAgo(selected.last_edited_at) : "",
+    saving: "saving…",
+    saved: "saved just now",
+    local: "saved on this device",
   };
 
   const css = `
@@ -386,7 +442,7 @@ export default function Screen() {
         backgroundColor: brand.backgroundColor,
         color: INK,
         fontFamily: brand.fontBody,
-        fontVariantNumeric: 'tabular-nums',
+        fontVariantNumeric: "tabular-nums",
       }}
     >
       <style>{css}</style>
@@ -396,14 +452,17 @@ export default function Screen() {
         <div>
           <h1
             className="text-[34px] leading-tight sm:text-[40px]"
-            style={{ fontFamily: brand.fontHeading, fontStyle: 'italic' }}
+            style={{ fontFamily: brand.fontHeading, fontStyle: "italic" }}
           >
             your notes
           </h1>
           <p className="mt-2 text-sm" style={{ color: brand.neutralColor }}>
             {notes.length === 0
-              ? 'a quiet shelf, waiting'
-              : notes.length + (notes.length === 1 ? ' note' : ' notes') + ' · kept privately for ' + ACCOUNT_EMAIL}
+              ? "a quiet shelf, waiting"
+              : notes.length +
+                (notes.length === 1 ? " note" : " notes") +
+                " · kept privately for " +
+                ACCOUNT_EMAIL}
           </p>
         </div>
 
@@ -414,26 +473,28 @@ export default function Screen() {
           >
             <span
               aria-hidden="true"
-              className={syncState === 'syncing' ? 'atr-breathe' : ''}
+              className={syncState === "syncing" ? "atr-breathe" : ""}
               style={{
                 width: 8,
                 height: 8,
                 borderRadius: 999,
-                display: 'inline-block',
-                backgroundColor: syncState === 'error' ? '#9c4a2f' : GOLD,
+                display: "inline-block",
+                backgroundColor: syncState === "error" ? "#9c4a2f" : GOLD,
               }}
             />
             <span>
-              {syncState === 'synced' && 'all devices up to date'}
-              {syncState === 'syncing' && 'syncing your notes…'}
-              {syncState === 'stale' && 'last synced 14 min ago'}
-              {syncState === 'error' && 'sync paused'}
+              {syncState === "synced" && "all devices up to date"}
+              {syncState === "syncing" && "syncing your notes…"}
+              {syncState === "stale" && "last synced 14 min ago"}
+              {syncState === "error" && "sync paused"}
             </span>
-            {(syncState === 'stale' || syncState === 'error') && (
+            {(syncState === "stale" || syncState === "error") && (
               <button
                 type="button"
                 onClick={runSync}
-                className={'rounded-full px-3 py-1 text-sm underline underline-offset-4 ' + focusable}
+                className={
+                  "rounded-full px-3 py-1 text-sm underline underline-offset-4 " + focusable
+                }
                 style={{ outlineColor: GOLD, color: INK }}
               >
                 sync now
@@ -443,35 +504,40 @@ export default function Screen() {
 
           <Button
             variant="ghost"
-            onClick={() => setDialog('signout')}
-            className={'rounded-full px-4 py-2 text-sm ' + focusable}
-            style={{ color: INK, outlineColor: GOLD, backgroundColor: 'transparent' }}
+            onClick={() => setDialog("signout")}
+            className={"rounded-full px-4 py-2 text-sm " + focusable}
+            style={{ color: INK, outlineColor: GOLD, backgroundColor: "transparent" }}
           >
             sign out
           </Button>
         </div>
       </header>
 
-      {syncState === 'error' && (
+      {syncState === "error" && (
         <div
           role="status"
           className="atr-row mx-auto mb-6 flex max-w-[1180px] flex-col gap-3 px-5 py-4 sm:flex-row sm:items-center sm:justify-between"
           style={{
-            backgroundColor: 'rgba(156, 74, 47, 0.09)',
+            backgroundColor: "rgba(156, 74, 47, 0.09)",
             borderRadius: brand.radius,
-            border: '1px solid rgba(156, 74, 47, 0.22)',
+            border: "1px solid rgba(156, 74, 47, 0.22)",
           }}
         >
           <p className="flex items-start gap-3 text-sm leading-relaxed">
-            <AlertCircle aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0" style={{ color: '#9c4a2f' }} />
+            <AlertCircle
+              aria-hidden="true"
+              className="mt-0.5 h-4 w-4 shrink-0"
+              style={{ color: "#9c4a2f" }}
+            />
             <span>
-              <strong className="font-semibold">we couldn’t reach your notes just now.</strong>{' '}
-              everything you type is held on this device and will go up the moment the connection returns.
+              <strong className="font-semibold">we couldn’t reach your notes just now.</strong>{" "}
+              everything you type is held on this device and will go up the moment the connection
+              returns.
             </span>
           </p>
           <Button
             onClick={runSync}
-            className={'shrink-0 rounded-full px-5 py-2 text-sm ' + focusable}
+            className={"shrink-0 rounded-full px-5 py-2 text-sm " + focusable}
             style={{ backgroundColor: INK, color: CREAM, outlineColor: GOLD }}
           >
             try again
@@ -484,28 +550,43 @@ export default function Screen() {
         {/* list panel */}
         <section
           aria-labelledby="library-heading"
-          className={(pane === 'editor' ? 'hidden lg:block ' : 'block ') + 'px-5 pb-6 pt-12'}
+          className={(pane === "editor" ? "hidden lg:block " : "block ") + "px-5 pb-6 pt-12"}
           style={{ ...panelArch, backgroundColor: tint(0.05) }}
         >
           <h2
             id="library-heading"
             className="mb-5 text-center text-[19px]"
-            style={{ fontFamily: brand.fontHeading, fontStyle: 'italic' }}
+            style={{ fontFamily: brand.fontHeading, fontStyle: "italic" }}
           >
             your library
           </h2>
 
           <Button
             onClick={createNote}
-            className={'mb-6 flex w-full items-center justify-center gap-2 rounded-full px-5 py-3 text-[15px] ' + focusable}
+            disabled={creating}
+            aria-busy={creating || undefined}
+            className={
+              "mb-3 flex w-full items-center justify-center gap-2 rounded-full px-5 py-3 text-[15px] " +
+              focusable
+            }
             style={{ backgroundColor: INK, color: CREAM, outlineColor: GOLD }}
           >
             <Plus aria-hidden="true" className="h-4 w-4" />
-            write a new note
+            {creating ? "opening a new note…" : "write a new note"}
           </Button>
 
+          {createError && (
+            <p role="alert" className="mb-3 text-[13px]" style={{ color: "#9c4a2f" }}>
+              {createError}
+            </p>
+          )}
+
           <div className="mb-5">
-            <Label htmlFor="note-search" className="mb-2 block text-xs lowercase tracking-wide" style={{ color: brand.neutralColor }}>
+            <Label
+              htmlFor="note-search"
+              className="mb-2 block text-xs lowercase tracking-wide"
+              style={{ color: brand.neutralColor }}
+            >
               search your notes
             </Label>
             <div className="relative">
@@ -520,14 +601,22 @@ export default function Screen() {
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder="leeks, landlord, levain…"
-                className={'w-full rounded-full border-0 py-3 pl-11 pr-4 text-sm ' + focusable}
-                style={{ backgroundColor: CREAM, color: INK, outlineColor: GOLD, boxShadow: 'inset 0 0 0 1px ' + tint(0.14) }}
+                className={"w-full rounded-full border-0 py-3 pl-11 pr-4 text-sm " + focusable}
+                style={{
+                  backgroundColor: CREAM,
+                  color: INK,
+                  outlineColor: GOLD,
+                  boxShadow: "inset 0 0 0 1px " + tint(0.14),
+                }}
               />
             </div>
           </div>
 
           <div className="mb-5">
-            <p className="mb-2 text-xs lowercase tracking-wide" style={{ color: brand.neutralColor }}>
+            <p
+              className="mb-2 text-xs lowercase tracking-wide"
+              style={{ color: brand.neutralColor }}
+            >
               filter by tag
             </p>
             <div className="flex flex-wrap gap-2">
@@ -535,7 +624,7 @@ export default function Screen() {
                 type="button"
                 onClick={() => setActiveTag(null)}
                 aria-pressed={activeTag === null}
-                className={'rounded-full px-3 py-1.5 text-[13px] ' + focusable}
+                className={"rounded-full px-3 py-1.5 text-[13px] " + focusable}
                 style={{
                   backgroundColor: activeTag === null ? INK : tint(0.07),
                   color: activeTag === null ? CREAM : INK,
@@ -552,12 +641,12 @@ export default function Screen() {
                     type="button"
                     onClick={() => setActiveTag(on ? null : t.id)}
                     aria-pressed={on}
-                    className={'rounded-full px-3 py-1.5 text-[13px] ' + focusable}
+                    className={"rounded-full px-3 py-1.5 text-[13px] " + focusable}
                     style={{
                       backgroundColor: on ? INK : tint(0.07),
                       color: on ? CREAM : INK,
                       outlineColor: GOLD,
-                      boxShadow: on ? 'inset 0 0 0 2px ' + GOLD : 'none',
+                      boxShadow: on ? "inset 0 0 0 2px " + GOLD : "none",
                     }}
                   >
                     {on && <Check aria-hidden="true" className="mr-1 inline h-3 w-3" />}
@@ -568,12 +657,12 @@ export default function Screen() {
             </div>
           </div>
 
-          <div className="mb-3" style={{ borderTop: '1px solid ' + tint(0.14) }} />
+          <div className="mb-3" style={{ borderTop: "1px solid " + tint(0.14) }} />
 
           <p className="mb-2 text-xs" style={{ color: brand.neutralColor }}>
             {visible.length} shown
-            {activeTag ? ' · tagged ' + tagName(activeTag) : ''}
-            {query.trim() ? ' · matching “' + query.trim() + '”' : ''}
+            {activeTag ? " · tagged " + tagName(activeTag) : ""}
+            {query.trim() ? " · matching “" + query.trim() + "”" : ""}
           </p>
 
           {notes.length === 0 ? (
@@ -583,7 +672,8 @@ export default function Screen() {
               action={
                 <Button
                   onClick={createNote}
-                  className={'rounded-full px-5 py-2.5 text-sm ' + focusable}
+                  disabled={creating}
+                  className={"rounded-full px-5 py-2.5 text-sm " + focusable}
                   style={{ backgroundColor: INK, color: CREAM, outlineColor: GOLD }}
                 >
                   write your first note
@@ -594,17 +684,17 @@ export default function Screen() {
             <Empty
               title="nothing matches that yet"
               description={
-                'no note of yours mentions “' +
+                "no note of yours mentions “" +
                 (query.trim() || tagName(activeTag)) +
-                '”. try a shorter word, or clear the filters and browse.'
+                "”. try a shorter word, or clear the filters and browse."
               }
               action={
                 <Button
                   onClick={() => {
-                    setQuery('');
+                    setQuery("");
                     setActiveTag(null);
                   }}
-                  className={'rounded-full px-5 py-2.5 text-sm ' + focusable}
+                  className={"rounded-full px-5 py-2.5 text-sm " + focusable}
                   style={{ backgroundColor: tint(0.1), color: INK, outlineColor: GOLD }}
                 >
                   clear search and filter
@@ -616,16 +706,20 @@ export default function Screen() {
               {visible.map((n, i) => {
                 const on = n.id === selectedId;
                 return (
-                  <li key={n.id} className="atr-row" style={{ animationDelay: Math.min(i, 8) * 28 + 'ms' }}>
+                  <li
+                    key={n.id}
+                    className="atr-row"
+                    style={{ animationDelay: Math.min(i, 8) * 28 + "ms" }}
+                  >
                     <button
                       type="button"
                       onClick={() => openNote(n.id)}
-                      aria-current={on ? 'true' : undefined}
-                      className={'w-full rounded-[20px] px-3 py-3 text-left ' + focusable}
+                      aria-current={on ? "true" : undefined}
+                      className={"w-full rounded-[20px] px-3 py-3 text-left " + focusable}
                       style={{
-                        backgroundColor: on ? tint(0.09) : 'transparent',
+                        backgroundColor: on ? tint(0.09) : "transparent",
                         outlineColor: GOLD,
-                        borderLeft: on ? '3px solid ' + GOLD : '3px solid transparent',
+                        borderLeft: on ? "3px solid " + GOLD : "3px solid transparent",
                       }}
                     >
                       <span className="flex items-baseline justify-between gap-3">
@@ -633,13 +727,16 @@ export default function Screen() {
                           className="truncate text-[15px]"
                           style={{
                             fontWeight: on ? 700 : 500,
-                            fontStyle: n.title ? 'normal' : 'italic',
+                            fontStyle: n.title ? "normal" : "italic",
                             color: n.title ? INK : brand.neutralColor,
                           }}
                         >
-                          {n.title || 'untitled note'}
+                          {n.title || "untitled note"}
                         </span>
-                        <span className="shrink-0 text-[12px]" style={{ color: brand.neutralColor }}>
+                        <span
+                          className="shrink-0 text-[12px]"
+                          style={{ color: brand.neutralColor }}
+                        >
                           {timeAgo(n.last_edited_at)}
                         </span>
                       </span>
@@ -647,13 +744,13 @@ export default function Screen() {
                         className="mt-1 block text-[13px] leading-snug"
                         style={{
                           color: brand.neutralColor,
-                          display: '-webkit-box',
+                          display: "-webkit-box",
                           WebkitLineClamp: 2,
-                          WebkitBoxOrient: 'vertical',
-                          overflow: 'hidden',
+                          WebkitBoxOrient: "vertical",
+                          overflow: "hidden",
                         }}
                       >
-                        {n.content_text || 'empty — nothing typed yet'}
+                        {n.content_text || "empty — nothing typed yet"}
                       </span>
                       {n.tags.length > 0 && (
                         <span className="mt-2 flex flex-wrap gap-1.5">
@@ -661,7 +758,7 @@ export default function Screen() {
                             <Badge
                               key={tid}
                               className="rounded-full px-2.5 py-0.5 text-[11px]"
-                              style={{ backgroundColor: tint(0.08), color: INK, border: 'none' }}
+                              style={{ backgroundColor: tint(0.08), color: INK, border: "none" }}
                             >
                               {tagName(tid)}
                             </Badge>
@@ -669,7 +766,7 @@ export default function Screen() {
                         </span>
                       )}
                     </button>
-                    <div className="mx-3 mt-1" style={{ borderTop: '1px solid ' + tint(0.1) }} />
+                    <div className="mx-3 mt-1" style={{ borderTop: "1px solid " + tint(0.1) }} />
                   </li>
                 );
               })}
@@ -680,20 +777,29 @@ export default function Screen() {
         {/* editor panel */}
         <section
           aria-labelledby="editor-heading"
-          className={(pane === 'list' ? 'hidden lg:block ' : 'block ') + 'px-5 pb-8 pt-12 sm:px-8'}
-          style={{ ...panelArch, backgroundColor: 'rgba(255,255,255,0.62)' }}
+          className={(pane === "list" ? "hidden lg:block " : "block ") + "px-5 pb-8 pt-12 sm:px-8"}
+          style={{ ...panelArch, backgroundColor: "rgba(255,255,255,0.62)" }}
         >
           {!selected ? (
             <div className="mx-auto max-w-md py-10 text-center">
-              <h2 id="editor-heading" className="text-[22px]" style={{ fontFamily: brand.fontHeading, fontStyle: 'italic' }}>
+              <h2
+                id="editor-heading"
+                className="text-[22px]"
+                style={{ fontFamily: brand.fontHeading, fontStyle: "italic" }}
+              >
                 nothing open
               </h2>
-              <p className="mx-auto mt-3 max-w-sm text-[15px] leading-relaxed" style={{ color: brand.neutralColor }}>
-                pick a note from the left, or start a fresh page. whatever you write stays on your account and follows you to your other devices.
+              <p
+                className="mx-auto mt-3 max-w-sm text-[15px] leading-relaxed"
+                style={{ color: brand.neutralColor }}
+              >
+                pick a note from the left, or start a fresh page. whatever you write stays on your
+                account and follows you to your other devices.
               </p>
               <Button
                 onClick={createNote}
-                className={'mt-6 rounded-full px-6 py-3 text-[15px] ' + focusable}
+                disabled={creating}
+                className={"mt-6 rounded-full px-6 py-3 text-[15px] " + focusable}
                 style={{ backgroundColor: INK, color: CREAM, outlineColor: GOLD }}
               >
                 write a new note
@@ -704,8 +810,11 @@ export default function Screen() {
               <div className="mb-4 flex items-center justify-between gap-3">
                 <button
                   type="button"
-                  onClick={() => setPane('list')}
-                  className={'flex items-center gap-1.5 rounded-full px-3 py-2 text-sm lg:hidden ' + focusable}
+                  onClick={() => setPane("list")}
+                  className={
+                    "flex items-center gap-1.5 rounded-full px-3 py-2 text-sm lg:hidden " +
+                    focusable
+                  }
                   style={{ backgroundColor: tint(0.07), color: INK, outlineColor: GOLD }}
                 >
                   <ArrowLeft aria-hidden="true" className="h-4 w-4" />
@@ -714,7 +823,11 @@ export default function Screen() {
                 <h2
                   id="editor-heading"
                   className="hidden text-[17px] lg:block"
-                  style={{ fontFamily: brand.fontHeading, fontStyle: 'italic', color: brand.neutralColor }}
+                  style={{
+                    fontFamily: brand.fontHeading,
+                    fontStyle: "italic",
+                    color: brand.neutralColor,
+                  }}
                 >
                   editing
                 </h2>
@@ -723,15 +836,24 @@ export default function Screen() {
                     role="status"
                     aria-live="polite"
                     className="flex items-center gap-2 rounded-full px-3 py-1.5 text-[13px]"
-                    style={{ backgroundColor: tint(0.06), color: saveState === 'saving' ? brand.neutralColor : INK }}
+                    style={{
+                      backgroundColor: tint(0.06),
+                      color: saveState === "saving" ? brand.neutralColor : INK,
+                    }}
                   >
-                    {saveState === 'saving' ? (
+                    {saveState === "saving" ? (
                       <span
                         aria-hidden="true"
                         className="atr-breathe"
-                        style={{ width: 7, height: 7, borderRadius: 999, backgroundColor: GOLD, display: 'inline-block' }}
+                        style={{
+                          width: 7,
+                          height: 7,
+                          borderRadius: 999,
+                          backgroundColor: GOLD,
+                          display: "inline-block",
+                        }}
                       />
-                    ) : saveState === 'local' ? (
+                    ) : saveState === "local" ? (
                       <Clock aria-hidden="true" className="h-3.5 w-3.5" />
                     ) : (
                       <Check aria-hidden="true" className="h-3.5 w-3.5" style={{ color: GOLD }} />
@@ -740,9 +862,11 @@ export default function Screen() {
                   </span>
                   <Button
                     variant="ghost"
-                    onClick={() => setDialog('delete')}
-                    className={'flex items-center gap-1.5 rounded-full px-3 py-2 text-[13px] ' + focusable}
-                    style={{ color: '#9c4a2f', backgroundColor: 'transparent', outlineColor: GOLD }}
+                    onClick={() => setDialog("delete")}
+                    className={
+                      "flex items-center gap-1.5 rounded-full px-3 py-2 text-[13px] " + focusable
+                    }
+                    style={{ color: "#9c4a2f", backgroundColor: "transparent", outlineColor: GOLD }}
                   >
                     <Trash aria-hidden="true" className="h-4 w-4" />
                     delete
@@ -751,7 +875,11 @@ export default function Screen() {
               </div>
 
               <div className="mb-5">
-                <Label htmlFor="note-title" className="mb-2 block text-xs lowercase tracking-wide" style={{ color: brand.neutralColor }}>
+                <Label
+                  htmlFor="note-title"
+                  className="mb-2 block text-xs lowercase tracking-wide"
+                  style={{ color: brand.neutralColor }}
+                >
                   title
                 </Label>
                 <Input
@@ -760,10 +888,10 @@ export default function Screen() {
                   value={selected.title}
                   onChange={(e) => patchNote({ title: e.target.value })}
                   placeholder="untitled note"
-                  className={'w-full rounded-full border-0 px-5 py-3 text-[22px] ' + focusable}
+                  className={"w-full rounded-full border-0 px-5 py-3 text-[22px] " + focusable}
                   style={{
                     fontFamily: brand.fontHeading,
-                    fontStyle: 'italic',
+                    fontStyle: "italic",
                     backgroundColor: tint(0.05),
                     color: INK,
                     outlineColor: GOLD,
@@ -779,15 +907,25 @@ export default function Screen() {
                 style={{ backgroundColor: tint(0.05) }}
               >
                 {[
-                  { key: 'bold', label: 'bold', on: formats.bold, run: () => exec('bold') },
+                  { key: "bold", label: "bold", on: formats.bold, run: () => exec("bold") },
                   {
-                    key: 'h3',
-                    label: 'heading',
+                    key: "h3",
+                    label: "heading",
                     on: formats.h3,
-                    run: () => exec('formatBlock', formats.h3 ? '<p>' : '<h3>'),
+                    run: () => exec("formatBlock", formats.h3 ? "<p>" : "<h3>"),
                   },
-                  { key: 'ul', label: 'bullets', on: formats.ul, run: () => exec('insertUnorderedList') },
-                  { key: 'ol', label: 'numbers', on: formats.ol, run: () => exec('insertOrderedList') },
+                  {
+                    key: "ul",
+                    label: "bullets",
+                    on: formats.ul,
+                    run: () => exec("insertUnorderedList"),
+                  },
+                  {
+                    key: "ol",
+                    label: "numbers",
+                    on: formats.ol,
+                    run: () => exec("insertOrderedList"),
+                  },
                 ].map((b) => (
                   <button
                     key={b.key}
@@ -795,13 +933,13 @@ export default function Screen() {
                     aria-pressed={b.on}
                     onMouseDown={(e) => e.preventDefault()}
                     onClick={b.run}
-                    className={'rounded-full px-4 py-2 text-[13px] ' + focusable}
+                    className={"rounded-full px-4 py-2 text-[13px] " + focusable}
                     style={{
-                      backgroundColor: b.on ? INK : 'transparent',
+                      backgroundColor: b.on ? INK : "transparent",
                       color: b.on ? CREAM : INK,
-                      fontWeight: b.key === 'bold' ? 700 : 500,
+                      fontWeight: b.key === "bold" ? 700 : 500,
                       outlineColor: GOLD,
-                      boxShadow: b.on ? 'inset 0 0 0 2px ' + GOLD : 'none',
+                      boxShadow: b.on ? "inset 0 0 0 2px " + GOLD : "none",
                     }}
                   >
                     {b.label}
@@ -812,14 +950,21 @@ export default function Screen() {
                 </span>
               </div>
 
-              <span id="editor-label" className="mb-2 block text-xs lowercase tracking-wide" style={{ color: brand.neutralColor }}>
+              <span
+                id="editor-label"
+                className="mb-2 block text-xs lowercase tracking-wide"
+                style={{ color: brand.neutralColor }}
+              >
                 note
               </span>
               <div className="relative">
                 <div
                   ref={editorRef}
                   key={selected.id}
-                  className={'atr-ed min-h-[320px] rounded-[20px] px-6 py-5 text-[15px] leading-relaxed ' + focusable}
+                  className={
+                    "atr-ed min-h-[320px] rounded-[20px] px-6 py-5 text-[15px] leading-relaxed " +
+                    focusable
+                  }
                   contentEditable
                   suppressContentEditableWarning
                   role="textbox"
@@ -833,7 +978,7 @@ export default function Screen() {
                   style={{
                     backgroundColor: CREAM,
                     outlineColor: GOLD,
-                    boxShadow: 'inset 0 0 0 1px ' + tint(0.12),
+                    boxShadow: "inset 0 0 0 1px " + tint(0.12),
                     color: INK,
                   }}
                   dangerouslySetInnerHTML={{ __html: selected.content }}
@@ -851,7 +996,10 @@ export default function Screen() {
 
               {/* tags */}
               <div className="mt-6">
-                <p className="mb-2 text-xs lowercase tracking-wide" style={{ color: brand.neutralColor }}>
+                <p
+                  className="mb-2 text-xs lowercase tracking-wide"
+                  style={{ color: brand.neutralColor }}
+                >
                   tags on this note
                 </p>
                 <div className="flex flex-wrap items-center gap-2">
@@ -870,8 +1018,10 @@ export default function Screen() {
                       <button
                         type="button"
                         onClick={() => removeTag(tid)}
-                        aria-label={'remove tag ' + tagName(tid) + ' from this note'}
-                        className={'flex h-7 w-7 items-center justify-center rounded-full ' + focusable}
+                        aria-label={"remove tag " + tagName(tid) + " from this note"}
+                        className={
+                          "flex h-7 w-7 items-center justify-center rounded-full " + focusable
+                        }
                         style={{ outlineColor: GOLD }}
                       >
                         <X aria-hidden="true" className="h-3.5 w-3.5" />
@@ -888,7 +1038,11 @@ export default function Screen() {
                   }}
                 >
                   <div className="min-w-[200px] flex-1">
-                    <Label htmlFor="tag-draft" className="mb-2 block text-xs lowercase tracking-wide" style={{ color: brand.neutralColor }}>
+                    <Label
+                      htmlFor="tag-draft"
+                      className="mb-2 block text-xs lowercase tracking-wide"
+                      style={{ color: brand.neutralColor }}
+                    >
                       add a tag
                     </Label>
                     <Input
@@ -896,37 +1050,46 @@ export default function Screen() {
                       value={tagDraft}
                       onChange={(e) => {
                         setTagDraft(e.target.value);
-                        setTagError('');
+                        setTagError("");
                       }}
                       placeholder="allotment, letters, winter…"
-                      aria-describedby={tagError ? 'tag-error' : undefined}
-                      aria-invalid={tagError ? 'true' : undefined}
-                      className={'w-full rounded-full border-0 px-5 py-2.5 text-sm ' + focusable}
+                      aria-describedby={tagError ? "tag-error" : undefined}
+                      aria-invalid={tagError ? "true" : undefined}
+                      className={"w-full rounded-full border-0 px-5 py-2.5 text-sm " + focusable}
                       style={{
                         backgroundColor: CREAM,
                         color: INK,
                         outlineColor: GOLD,
-                        boxShadow: 'inset 0 0 0 1px ' + (tagError ? 'rgba(156,74,47,0.5)' : tint(0.14)),
+                        boxShadow:
+                          "inset 0 0 0 1px " + (tagError ? "rgba(156,74,47,0.5)" : tint(0.14)),
                       }}
                     />
                   </div>
                   <Button
                     type="submit"
-                    className={'rounded-full px-5 py-2.5 text-sm ' + focusable}
+                    className={"rounded-full px-5 py-2.5 text-sm " + focusable}
                     style={{ backgroundColor: tint(0.1), color: INK, outlineColor: GOLD }}
                   >
                     add tag
                   </Button>
                 </form>
                 {tagError && (
-                  <p id="tag-error" className="mt-2 flex items-center gap-2 text-[13px]" style={{ color: '#9c4a2f' }}>
+                  <p
+                    id="tag-error"
+                    className="mt-2 flex items-center gap-2 text-[13px]"
+                    style={{ color: "#9c4a2f" }}
+                  >
                     <AlertCircle aria-hidden="true" className="h-4 w-4" />
                     {tagError}
                   </p>
                 )}
 
                 <p className="mt-5 text-[13px]" style={{ color: brand.neutralColor }}>
-                  created {new Date(selected.created_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }).toLowerCase()} · last edited {timeAgo(selected.last_edited_at)}
+                  created{" "}
+                  {new Date(selected.created_at)
+                    .toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" })
+                    .toLowerCase()}{" "}
+                  · last edited {timeAgo(selected.last_edited_at)}
                 </p>
               </div>
             </>
@@ -934,7 +1097,10 @@ export default function Screen() {
         </section>
       </div>
 
-      <p className="mx-auto mt-8 max-w-[1180px] text-center text-[13px]" style={{ color: brand.neutralColor }}>
+      <p
+        className="mx-auto mt-8 max-w-[1180px] text-center text-[13px]"
+        style={{ color: brand.neutralColor }}
+      >
         free to use, always — no card, no plan, no trial clock.
       </p>
 
@@ -942,7 +1108,7 @@ export default function Screen() {
       {dialog && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center px-4"
-          style={{ backgroundColor: 'rgba(70,65,47,0.42)' }}
+          style={{ backgroundColor: "rgba(70,65,47,0.42)" }}
           onMouseDown={(e) => {
             if (e.target === e.currentTarget) setDialog(null);
           }}
@@ -955,45 +1121,58 @@ export default function Screen() {
             className="atr-dialog w-full max-w-md px-7 pb-7 pt-11"
             style={{
               backgroundColor: CREAM,
-              borderTopLeftRadius: '50% 48px',
-              borderTopRightRadius: '50% 48px',
+              borderTopLeftRadius: "50% 48px",
+              borderTopRightRadius: "50% 48px",
               borderBottomLeftRadius: brand.radius,
               borderBottomRightRadius: brand.radius,
-              boxShadow: '0 24px 60px rgba(70,65,47,0.28)',
+              boxShadow: "0 24px 60px rgba(70,65,47,0.28)",
             }}
           >
             <h2
               id="dialog-title"
               className="text-center text-[23px]"
-              style={{ fontFamily: brand.fontHeading, fontStyle: 'italic' }}
+              style={{ fontFamily: brand.fontHeading, fontStyle: "italic" }}
             >
-              {dialog === 'delete' ? 'delete this note?' : 'sign out?'}
+              {dialog === "delete" ? "delete this note?" : "sign out?"}
             </h2>
-            <p id="dialog-body" className="mt-3 text-center text-[15px] leading-relaxed" style={{ color: brand.neutralColor }}>
-              {dialog === 'delete'
-                ? '“' + ((selected && selected.title) || 'untitled note') + '” goes from every device you have signed in on. we cannot bring it back.'
-                : 'your notes stay saved to ' + ACCOUNT_EMAIL + ' and will be waiting when you sign in again.'}
+            <p
+              id="dialog-body"
+              className="mt-3 text-center text-[15px] leading-relaxed"
+              style={{ color: brand.neutralColor }}
+            >
+              {dialog === "delete"
+                ? "“" +
+                  ((selected && selected.title) || "untitled note") +
+                  "” goes from every device you have signed in on. we cannot bring it back."
+                : "your notes stay saved to " +
+                  ACCOUNT_EMAIL +
+                  " and will be waiting when you sign in again."}
             </p>
             <div className="mt-7 flex flex-col-reverse gap-3 sm:flex-row sm:justify-center">
               <Button
                 ref={dialogBtn}
                 variant="outline"
                 onClick={() => setDialog(null)}
-                className={'rounded-full px-6 py-3 text-[15px] ' + focusable}
-                style={{ backgroundColor: 'transparent', color: INK, boxShadow: 'inset 0 0 0 1px ' + tint(0.3), outlineColor: GOLD }}
+                className={"rounded-full px-6 py-3 text-[15px] " + focusable}
+                style={{
+                  backgroundColor: "transparent",
+                  color: INK,
+                  boxShadow: "inset 0 0 0 1px " + tint(0.3),
+                  outlineColor: GOLD,
+                }}
               >
-                {dialog === 'delete' ? 'keep the note' : 'stay signed in'}
+                {dialog === "delete" ? "keep the note" : "stay signed in"}
               </Button>
               <Button
-                onClick={() => (dialog === 'delete' ? confirmDelete() : navigate('sign-in'))}
-                className={'rounded-full px-6 py-3 text-[15px] ' + focusable}
+                onClick={() => (dialog === "delete" ? confirmDelete() : signOut())}
+                className={"rounded-full px-6 py-3 text-[15px] " + focusable}
                 style={{
-                  backgroundColor: dialog === 'delete' ? '#9c4a2f' : INK,
+                  backgroundColor: dialog === "delete" ? "#9c4a2f" : INK,
                   color: CREAM,
                   outlineColor: GOLD,
                 }}
               >
-                {dialog === 'delete' ? 'delete it' : 'sign out'}
+                {dialog === "delete" ? "delete it" : "sign out"}
               </Button>
             </div>
           </div>
