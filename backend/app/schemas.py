@@ -30,3 +30,14 @@ class UserRead(ApiModel):
     id: str
     email: str
     role: str
+
+
+class RegisterRequest(ApiModel):
+    email: str
+    password: str
+
+
+class RegisterResponse(ApiModel):
+    # "token", not "access_token": matches `LoginResponse.token` (app/auth.py), since
+    # registering signs the new account in the same way logging in does.
+    token: str
