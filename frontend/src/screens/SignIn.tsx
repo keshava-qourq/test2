@@ -6,6 +6,8 @@ import * as UI from "@/lib/ui";
 import { Icons } from "@/lib/icons";
 import { brand } from "@/lib/brand";
 import { useNavigate } from "@/lib/navigate";
+import { api } from "@/api/client";
+import { setSessionToken } from "@/lib/api";
 
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
 const { Button, Input, Label, Checkbox, Separator } = UI;
@@ -89,7 +91,7 @@ export default function Screen() {
 
   const busy = phase === "checking" || phase === "success";
 
-  const handleSubmit = (event) => {
+  const handleSubmit = async (event) => {
     event.preventDefault();
     if (busy) return;
 
@@ -114,18 +116,27 @@ export default function Screen() {
     setFormError(null);
     setPhase("checking");
 
-    const t1 = setTimeout(() => {
-      if (password.trim().length >= 8) {
+    try {
+      const { data } = await api.POST("/auth/login", {
+        body: { email: trimmed, password },
+      });
+
+      if (data) {
+        setSessionToken(data.token);
         setPhase("success");
         const t2 = setTimeout(() => navigate("notes"), 950);
         timers.current.push(t2);
       } else {
+        // AC-006 / NFR-004: one generic message, whichever field was wrong.
         setPhase("idle");
         setAttempts((a) => a + 1);
         setFormError("credentials");
       }
-    }, 1100);
-    timers.current.push(t1);
+    } catch {
+      setPhase("idle");
+      setAttempts((a) => a + 1);
+      setFormError("credentials");
+    }
   };
 
   const fieldStyle = (invalid) => ({

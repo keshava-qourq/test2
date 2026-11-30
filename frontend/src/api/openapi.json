@@ -34,6 +34,9 @@
               }
             }
           },
+          "401": {
+            "description": "Wrong email or password."
+          },
           "422": {
             "description": "Validation Error",
             "content": {

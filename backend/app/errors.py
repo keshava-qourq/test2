@@ -41,3 +41,10 @@ INVALID_PASSWORD = ErrorCode(
     status.HTTP_422_UNPROCESSABLE_ENTITY,
     "Password must be at least 8 characters long.",
 )
+
+# AC-006 / NFR-004: one message for "no such email" and "wrong password" alike, so a
+# failed sign-in never tells which of the two was the problem.
+INVALID_CREDENTIALS = ErrorCode(
+    status.HTTP_401_UNAUTHORIZED,
+    "Wrong email or password.",
+)

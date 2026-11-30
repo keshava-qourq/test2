@@ -25,6 +25,7 @@ from sqlalchemy.orm import Session
 
 from app.api_model import ApiModel
 from app.database import get_db
+from app.errors import INVALID_CREDENTIALS
 from app.models import User
 
 ADMIN_ROLE = "admin"
@@ -127,11 +128,17 @@ def current_user(
     return user
 
 
-@router.post("/login")
+@router.post(
+    "/login",
+    response_model=LoginResponse,
+    responses={INVALID_CREDENTIALS.status_code: INVALID_CREDENTIALS.response()},
+)
 def login(body: LoginRequest, session: Annotated[Session, Depends(get_db)]) -> LoginResponse:
+    # AC-006 / NFR-004: the same error, whether the email does not exist or the
+    # password does not match it, so the response never reveals which was wrong.
     user = find_user(session, body.email.strip())
     if user is None or not verify_password(body.password, user.password_hash or ""):
-        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Wrong email or password.")
+        raise INVALID_CREDENTIALS()
     return LoginResponse(token=issue_token(user))
 
 
