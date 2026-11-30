@@ -5,95 +5,145 @@
 <!-- sdlc:auto:start narrative -->
 ## Overview
 
-### ARCH-OVERVIEW · approved · source: architecture:summary
+### ARCH-001 · approved · source: architecture:summary
 
-test2 is a lightweight, responsive single-screen note-taking web app: a React SPA for editing/search/tagging, a FastAPI backend for auth and per-user note/tag CRUD, PostgreSQL for storage and full-text search, and SendGrid for transactional email, all hosted on AWS.
+Lightweight responsive single-screen note app: React SPA + FastAPI API + PostgreSQL + SendGrid, all on AWS.
 
-Architecture v1, approved. React 19 SPA provides a rich-text note editor with auto-save, notes list, keyword search and tag filtering. FastAPI 0.115 backend handles email/password registration and sign-in via server-side opaque-token sessions, stores private per-user notes/tags in PostgreSQL 16, and uses PostgreSQL's built-in full-text search for keyword lookup. SendGrid sends account-confirmation and password-reset emails. Runs on AWS with the SPA and API served from two separate origins; browser authenticates via Authorization: Bearer tokens.
+React 19 SPA provides rich-text editor with auto-save, notes list, keyword search, tag filtering. FastAPI 0.115 backend handles email/password auth via server-side opaque-token sessions, per-user note/tag CRUD, and PostgreSQL full-text search. SendGrid sends confirmation/reset emails. SPA and API are served from two separate origins; browser authenticates via Authorization: Bearer tokens.
 
-### ARCH-COMP-SPA · approved · source: architecture:components:spa
+**Related:** REQ-TECH-001
 
-The React 19 web app is the sole client surface: registration/sign-in forms, notes list, rich-text editor with auto-save and save-state indicator, keyword search, and tag create/apply/filter.
+### ARCH-COMP-SPA · approved · source: architecture:component:spa
 
-Component: React Web App (React 19). Responsive single-page app providing registration/sign-in forms, notes list, rich-text editor with auto-save and a save-state indicator, keyword search box, and tag create/apply/filter controls. Stores the session token client-side and sends it as an Authorization: Bearer header on every API call.
+React Web App (React 19): the single-page frontend for all user-facing features.
 
-### ARCH-COMP-API · approved · source: architecture:components:api
+Responsive SPA with registration/sign-in forms, notes list, rich-text editor with auto-save and save-state indicator, keyword search box, tag create/apply/filter. Stores the session token and sends it as Authorization: Bearer on every API call.
 
-The FastAPI backend implements user registration, login/logout, session validation, per-user note/tag CRUD, auto-save, and keyword search, enforcing that each request only touches the signed-in user's own data.
+**Related:** REQ-FEAT-003, REQ-FEAT-004, REQ-FEAT-005
 
-Component: Notes API (FastAPI 0.115). Handles user registration, login, logout, session validation and expiry, per-user note CRUD, auto-save, tag management, and keyword search. Enforces that every request only reaches the signed-in user's own data.
+### ARCH-COMP-API · approved · source: architecture:component:api
 
-### ARCH-COMP-DB · approved · source: architecture:components:db
+Notes API (FastAPI 0.115): the backend enforcing authentication and per-user data isolation.
 
-PostgreSQL stores users, sessions, notes, tags and note-tag links, with built-in full-text search over note title/content and strict per-user data separation.
+Handles user registration, login, logout, session validation/expiry, per-user note CRUD, auto-save, tag management, keyword search. Enforces that every request only reaches the signed-in user's own data.
 
-Component: PostgreSQL Database (PostgreSQL 16). Stores users, server-side sessions, notes with last-edited time, tags, and note-tag links. Provides built-in full-text search over note title and content. Strict per-user data separation is a design requirement.
+**Related:** REQ-FEAT-001, REQ-FEAT-002, NFR-005
 
-### ARCH-COMP-EMAIL · approved · source: architecture:components:email
+### ARCH-COMP-DB · approved · source: architecture:component:db
 
-SendGrid sends transactional account-confirmation and password-reset emails to users.
+PostgreSQL Database (PostgreSQL 16): system of record for users, sessions, notes and tags.
 
-Component: Transactional Email (SendGrid). Sends account-confirmation and password-reset emails to consumer inboxes.
+Stores users, server-side sessions, notes with last-edited time, tags and note-tag links. Provides built-in full-text search over note title and content. Strict per-user data separation.
 
-### ARCH-FLOW-REGISTER · approved · source: architecture:critical_paths:Register and sign in
+**Related:** NFR-005, NFR-001
 
-Registration hashes the password, creates the account, sends a confirmation email, and returns a session token so the user is signed in; duplicate email or invalid email/password is rejected with the offending field named.
+### ARCH-COMP-EMAIL · approved · source: architecture:component:email
 
-Critical path: Register and sign in. A new visitor registers with email and password; the password is hashed, the account is created, a confirmation email is sent, and a session token is returned so they are signed in. Duplicate email or invalid email/password is rejected with the field to correct.
+Transactional Email (SendGrid): sends account-confirmation and password-reset emails.
 
-### ARCH-FLOW-AUTOSAVE · approved · source: architecture:critical_paths:Edit note with auto-save
+SaaS HTTPS API used to deliver account-confirmation and password-reset emails to consumer inboxes.
 
-The SPA debounces note edits and PATCHes the note; the API verifies the bearer token and note ownership, saves content, updates last-edited time, and returns save state.
+**Related:** REQ-SVC-001
 
-Critical path: Edit note with auto-save. A signed-in user edits a note; the SPA debounces changes and PATCHes the note. The API verifies the bearer token, confirms the note belongs to the user, saves content and updates last-edited time, and returns the save state.
+### ARCH-PATH-REGISTER · approved · source: architecture:critical-path:Register and sign in
 
-### ARCH-FLOW-SEARCH · approved · source: architecture:critical_paths:Keyword search
+Registration flow: hash password, create account, send confirmation email, return session token.
 
-Keyword search runs a PostgreSQL full-text query scoped to the user's own notes, returning matches or an empty result that the SPA renders as a no-results message.
+A new visitor registers with email and password; the password is hashed, the account is created, a confirmation email is sent, and a session token is returned so they are signed in. Duplicate email or invalid email/password is rejected with the field to correct.
 
-Critical path: Keyword search. A signed-in user types a keyword; the API runs a PostgreSQL full-text query scoped to the user's own notes and returns matches, or an empty result the SPA renders as a no-results message.
+**Related:** ARCH-COMP-API, ARCH-COMP-DB, ARCH-COMP-EMAIL, NFR-001, NFR-002
 
-### ARCH-DATA-MODEL · approved · source: architecture:entities
+### ARCH-PATH-EDIT · approved · source: architecture:critical-path:Edit note with auto-save
 
-Data model covers users, sessions, notes, tags, note-tag links, and password resets.
+Auto-save flow: SPA debounces edits and PATCHes the note; API verifies ownership and updates last-edited time.
 
-Entities: users (id, email, password_hash, email_confirmed, created_at); sessions (token, user_id, created_at, last_active_at, expires_at); notes (id, user_id, title, content, content_text, search_tsv, created_at, last_edited_at); tags (id, user_id, name); note_tags (note_id, tag_id); password_resets (token, user_id, expires_at, used).
+A signed-in user edits a note; the SPA debounces changes and PATCHes the note. The API verifies the bearer token, confirms the note belongs to the user, saves content and updates last-edited time, and returns the save state.
 
-### ARCH-API-ENDPOINTS · approved · source: architecture:endpoints
+**Related:** ARCH-COMP-SPA, ARCH-COMP-API, NFR-005
 
-The API exposes auth endpoints (register, login, logout, password reset request/confirm) and note/tag endpoints (list/create/fetch/update/delete notes with search and tag filter, tag list/attach/remove).
+### ARCH-PATH-SEARCH · approved · source: architecture:critical-path:Keyword search
 
-POST /auth/register - create account, hash password, send confirmation email, return session token; rejects duplicate email and invalid email/password naming the field. POST /auth/login - sign in, returns opaque session token; invalid credentials return a generic error not revealing which field was wrong. POST /auth/logout - revokes the bearer token server-side. POST /auth/password-reset/request - sends reset email if address exists; always returns success to avoid leaking account existence. POST /auth/password-reset/confirm - sets new password using a valid reset token. GET /notes - lists user's notes (title, last-edited time); supports ?q= full-text search and ?tag= filter; empty results drive no-results/empty state. POST /notes - creates a new empty note owned by the signed-in user. GET /notes/{id} - fetches one of the user's own notes; another user's note returns 404. PATCH /notes/{id} - updates title/content for auto-save, updates last-edited time, returns save state. DELETE /notes/{id} - deletes one of the user's own notes. GET /tags - lists the user's tags. POST /notes/{id}/tags - creates (if new) and attaches a tag to a note. DELETE /notes/{id}/tags/{tag_id} - removes a tag from a note.
+Keyword search flow: scoped full-text query against the user's own notes.
 
-### ARCH-DEPLOYMENT-TOPOLOGY · approved · source: architecture:deployment_nodes
+A signed-in user types a keyword; the API runs a PostgreSQL full-text query scoped to the user's own notes and returns matches, or an empty result the SPA renders as a no-results message.
 
-The SPA is served as static assets from S3+CloudFront, the API runs on a small EC2 instance under Uvicorn/Python 3.12, PostgreSQL 16 runs on RDS, and SendGrid is consumed as a SaaS HTTPS API.
+**Related:** ARCH-COMP-API, ARCH-COMP-DB
 
-Deployment nodes: Web SPA Host - React static site (S3 + CloudFront), static assets. API Server - FastAPI on EC2 (small instance), Python 3.12 + Uvicorn. Database - Amazon RDS for PostgreSQL 16. Email Service - SendGrid, SaaS HTTPS API.
+### ARCH-ENTITIES-001 · approved · source: architecture:entities
 
-### ARCH-TECH-FRONTEND · approved · source: architecture:technology_decisions:Frontend
+Data model: users, sessions, notes, tags, note_tags, password_resets.
 
-React 19 was chosen over Vue and Svelte for the single interactive screen (notes list plus live rich-text editor with debounced auto-save and save-state indicator) and mature rich-text editor library availability.
+- users: id, email, password_hash, email_confirmed, created_at
+- sessions: token, user_id, created_at, last_active_at, expires_at
+- notes: id, user_id, title, content, content_text, search_tsv, created_at, last_edited_at
+- tags: id, user_id, name
+- note_tags: note_id, tag_id
+- password_resets: token, user_id, expires_at, used
 
-Decision: Frontend = React 19 (alternatives considered: Vue, Svelte). Rationale: React 19 drives the single interactive screen -- notes list plus a live rich-text editor with debounced auto-save and a save-state indicator -- and has mature rich-text editor libraries ready to drop in. The SPA holds the opaque session token and sends it as a bearer header.
+**Related:** ARCH-COMP-DB
 
-### ARCH-TECH-BACKEND · approved · source: architecture:technology_decisions:Backend
+### ARCH-ENDPOINTS-001 · approved · source: architecture:endpoints
 
-FastAPI 0.115 was chosen over Django REST Framework and Flask to handle auth and per-user CRUD with minimal ceremony, using Pydantic validation for input rules and per-owner scoping.
+API surface covers auth, notes CRUD/search, and tag management.
 
-Decision: Backend = FastAPI 0.115 (alternatives considered: Django REST Framework, Flask). Rationale: FastAPI 0.115 handles registration, login, session validation and per-user note/tag CRUD with minimal ceremony, and its Pydantic validation enforces input rules (email format, password minimums) and keeps each request scoped to its owner.
+- POST /auth/register -- create account, hash password, send confirmation email, return session token; rejects duplicate email/invalid input naming the field.
+- POST /auth/login -- sign in; returns opaque session token; generic error on invalid credentials.
+- POST /auth/logout -- revokes bearer token server-side.
+- POST /auth/password-reset/request -- sends reset email if address exists; always returns success to avoid leaking account existence.
+- POST /auth/password-reset/confirm -- sets new password using a valid reset token.
+- GET /notes -- lists user's notes (title, last-edited time); supports ?q= full-text search and ?tag= filter; empty results drive no-results/empty state.
+- POST /notes -- creates a new empty note owned by the signed-in user.
+- GET /notes/{id} -- fetches one of the user's own notes; another user's note returns 404.
+- PATCH /notes/{id} -- updates title/content (auto-save); updates last-edited time, returns save state.
+- DELETE /notes/{id} -- deletes one of the user's own notes.
+- GET /tags -- lists the user's tags.
+- POST /notes/{id}/tags -- creates (if new) and attaches a tag to a note.
+- DELETE /notes/{id}/tags/{tag_id} -- removes a tag from a note.
 
-### ARCH-TECH-DATABASE · approved · source: architecture:technology_decisions:Database
+**Related:** ARCH-COMP-API
 
-PostgreSQL 16 was chosen over MySQL and SQLite to store per-user relational data and provide built-in full-text search over note title and content, avoiding a separate search engine at this scale.
+### ARCH-DECISION-FRONTEND · approved · source: architecture:technology-decision:Frontend
 
-Decision: Database = PostgreSQL 16 (alternatives considered: MySQL, SQLite). Rationale: PostgreSQL 16 stores the strictly per-user relational data (users, notes with last-edited time, tags) and provides built-in full-text search over note title and content, so keyword search needs no separate search engine at this scale. Rich-text documents are stored as JSONB.
+React 19 chosen over Vue/Svelte for the interactive single-screen editor.
 
-### ARCH-TECH-CLOUD · approved · source: architecture:technology_decisions:Cloud
+React 19 drives the single interactive screen -- notes list plus a live rich-text editor with debounced auto-save and a save-state indicator -- and has mature rich-text editor libraries ready to drop in. The SPA holds the opaque session token and sends it as a bearer header. Alternatives considered: Vue, Svelte.
 
-AWS was chosen over Google Cloud and Azure to host the SPA (S3/CloudFront), API (small EC2 instance) and database (RDS) in one account, keeping costs low while leaving room to grow.
+**Related:** REQ-TECH-001, ARCH-COMP-SPA
 
-Decision: Cloud = AWS (alternatives considered: Google Cloud, Azure). Rationale: AWS hosts the whole product in one account -- static SPA on S3/CloudFront, the FastAPI server on a small EC2 instance, and PostgreSQL on RDS -- keeping the bill low while usage is light and leaving room to grow.
+### ARCH-DECISION-BACKEND · approved · source: architecture:technology-decision:Backend
+
+FastAPI 0.115 chosen over Django REST Framework/Flask for minimal-ceremony CRUD and validation.
+
+FastAPI 0.115 handles registration, login, session validation and per-user note/tag CRUD with minimal ceremony, and its Pydantic validation enforces input rules (email format, password minimums) and keeps each request scoped to its owner. Alternatives considered: Django REST Framework, Flask.
+
+**Related:** REQ-TECH-001, ARCH-COMP-API
+
+### ARCH-DECISION-DATABASE · approved · source: architecture:technology-decision:Database
+
+PostgreSQL 16 chosen over MySQL/SQLite for relational per-user data plus built-in full-text search.
+
+PostgreSQL 16 stores the strictly per-user relational data (users, notes with last-edited time, tags) and provides built-in full-text search over note title and content, so keyword search needs no separate search engine at this scale. Rich-text documents are stored as JSONB. Alternatives considered: MySQL, SQLite.
+
+**Related:** REQ-TECH-001, ARCH-COMP-DB
+
+### ARCH-DECISION-CLOUD · approved · source: architecture:technology-decision:Cloud
+
+AWS chosen over Google Cloud/Azure to host the whole product in one account at low cost.
+
+AWS hosts the whole product in one account -- static SPA on S3/CloudFront, the FastAPI server on a small EC2 instance, and PostgreSQL on RDS -- keeping the bill low while usage is light and leaving room to grow. Alternatives considered: Google Cloud, Azure.
+
+**Related:** REQ-TECH-001
+
+### ARCH-DEPLOY-NODES-001 · approved · source: architecture:deployment-nodes
+
+Planned deployment topology: static SPA host, small EC2 API server, RDS PostgreSQL, SendGrid SaaS.
+
+- Web SPA Host: React static site on S3 + CloudFront, serving static assets.
+- API Server: FastAPI on EC2 (small instance), Python 3.12 + Uvicorn.
+- Database: Amazon RDS for PostgreSQL 16.
+- Email Service: SendGrid, SaaS HTTPS API.
+
+**Related:** ARCH-COMP-SPA, ARCH-COMP-API, ARCH-COMP-DB, ARCH-COMP-EMAIL
 <!-- sdlc:auto:end narrative -->
 
 <!-- sdlc:auto:start building-blocks -->

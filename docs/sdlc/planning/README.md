@@ -5,17 +5,17 @@
 <!-- sdlc:auto:start narrative -->
 ### EPIC-001 · approved · source: planning:EPIC-001
 
-Email/password registration and sign-in so each user has a private account, covering account creation, sign-in, sign-out, and session security.
+Email and password registration and sign-in so each user has a private account.
 
-Assumption stated: authentication uses email/password only; no social login or SSO.
+Covers account creation, sign-in, sign-out, and session security as checkable outcomes. Assumption: authentication uses email/password only; no social login or SSO.
 
 **Related:** US-001, US-002, US-003
 
 ### EPIC-002 · approved · source: planning:EPIC-002
 
-Each user sees only their own notes, and those notes are available on any device after sign-in.
+Each user sees only their own notes, available on any device after sign-in.
 
-Assumption stated: no note sharing or collaboration between users; standard data protection at modest consumer scale with no sector-specific compliance.
+Assumption: no note sharing or collaboration between users; standard data protection at modest consumer scale with no sector-specific compliance.
 
 **Related:** US-004, US-005
 
@@ -23,7 +23,7 @@ Assumption stated: no note sharing or collaboration between users; standard data
 
 Core note lifecycle: creating, editing with auto-save, and deleting notes, plus a notes list.
 
-Assumption stated: the notes list shows title and last-edited time.
+Assumption: the notes list shows title and last-edited time.
 
 **Related:** US-006, US-007, US-008, US-009, US-010
 
@@ -31,7 +31,7 @@ Assumption stated: the notes list shows title and last-edited time.
 
 Notes are written in rich text with bold, lists and headings.
 
-Assumption stated: image and file attachments inside notes are out of scope.
+Assumption: image and file attachments inside notes are out of scope.
 
 **Related:** US-011
 
@@ -39,7 +39,7 @@ Assumption stated: image and file attachments inside notes are out of scope.
 
 Users find notes by keyword search and organise them with their own tags/labels.
 
-Assumption stated: notes are organised with user-created tags/labels rather than nested folders.
+Assumption: notes are organised with user-created tags/labels rather than nested folders.
 
 **Related:** US-012, US-013, US-014
 
@@ -47,39 +47,39 @@ Assumption stated: notes are organised with user-created tags/labels rather than
 
 Delivered as a responsive web application usable on desktop and mobile browsers.
 
-Assumption stated: responsive web app only, no native mobile or desktop apps. Assumption stated: the app is free to use with no payment, billing or subscription features.
+Assumption: responsive web app only; no native mobile or desktop apps. Assumption: the app is free to use with no payment, billing or subscription features.
 
 **Related:** US-015, US-016
 
-### SPRINT-1 · approved · source: plan:SPRINT-1 (v1)
+### SPRINT-1 · approved · source: plan:Sprint 1; dev:sprint-build
 
-First sprint of the approved v1 plan: stand up registration, sign-in, sign-out/session expiry, and basic note creation.
+Sprint 1 goal: stand up registration, sign-in, sign-out/session expiry, and basic note creation. Capacity 20.
 
-Capacity: 20 points. Items: US-001 Register with email and password (5 pts, backend-agent); US-002 Sign in to an existing account (3 pts, backend-agent); US-003 Sign out and session expiry (5 pts, backend-agent); US-006 Create a note (3 pts, backend-agent). Parent epics EPIC-001 and EPIC-003 listed as unassigned epic-level items with no points.
+Plan states the sprint goal covers registration, sign-in, sign-out/session expiry, and basic note creation (US-001, US-002, US-003, US-006). Development's ticket list also assigns US-016 (free-to-use) to Sprint 1, which is not mentioned in the sprint goal text -- recorded here as given, noting the discrepancy between the stated goal and the ticket assignment.
 
-**Related:** EPIC-001, EPIC-003, US-001, US-002, US-003, US-006
+**Related:** US-001, US-002, US-003, US-006, US-016
 
-### SPRINT-2 · approved · source: plan:SPRINT-2 (v1)
+### SPRINT-2 · approved · source: plan:Sprint 2; dev:sprint-build
 
-Second sprint: complete the note lifecycle (edit, delete, list) and enforce per-user privacy and cross-device access.
+Sprint 2 goal: complete the note lifecycle (edit, delete, list) and enforce per-user privacy and cross-device access. Capacity 20.
 
-Capacity: 20 points. Items: US-004 See only my own notes (5 pts, backend-agent); US-005 Access my notes across devices (3 pts, qa-agent); US-007 Edit a note (3 pts, backend-agent); US-009 Delete a note (3 pts, frontend-agent); US-010 View the notes list (3 pts, frontend-agent). Parent epics EPIC-002 and EPIC-003 listed as unassigned epic-level items with no points.
+Development's ticket list confirms this sprint covers US-004 (per-user privacy), US-005 (cross-device access), US-007 (edit), US-009 (delete), US-010 (notes list) -- consistent with the stated goal.
 
-**Related:** EPIC-002, EPIC-003, US-004, US-005, US-007, US-009, US-010
+**Related:** US-004, US-005, US-007, US-009, US-010
 
-### SPRINT-3 · approved · source: plan:SPRINT-3 (v1)
+### SPRINT-3 · approved · source: plan:Sprint 3
 
-Third sprint: add auto-save, rich text formatting and keyword search.
+Sprint 3 goal: add auto-save, rich text formatting and keyword search. Capacity 20.
 
-Capacity: 20 points. Items: US-008 Auto-save while typing (5 pts, frontend-agent); US-011 Format note content with rich text (8 pts, frontend-agent) with four sub-tasks: US-011-T1 Integrate rich text editor into the note editor (frontend-agent), US-011-T2 Wire toolbar and keyboard shortcuts (frontend-agent), US-011-T3 Persist formatted content via note update endpoint (frontend-agent), US-011-T4 Verify formatting persistence and absence of attachment controls (qa-agent); US-012 Search notes by keyword (5 pts, backend-agent). Parent epics EPIC-003, EPIC-004, EPIC-005 listed as unassigned epic-level items with no points.
+Goal text names auto-save (US-008), rich text formatting (US-011) and keyword search (US-012); no development or test data yet exists for this sprint.
 
-**Related:** EPIC-003, EPIC-004, EPIC-005, US-008, US-011, US-012
+**Related:** US-008, US-011, US-012
 
-### SPRINT-4 · approved · source: plan:SPRINT-4 (v1)
+### SPRINT-4 · approved · source: plan:Sprint 4
 
-Fourth sprint: add tags, tag filtering, and finish responsive layout polish.
+Sprint 4 goal: add tags, tag filtering, and finish responsive layout polish. Capacity 20.
 
-Capacity: 20 points. Items: US-013 Create and apply tags (5 pts, backend-agent); US-014 Filter notes by tag (3 pts, frontend-agent); US-015 Use the app on desktop and mobile browsers (5 pts, frontend-agent); US-016 Use the app free of charge (1 pt, frontend-agent). Parent epics EPIC-005 and EPIC-006 listed as unassigned epic-level items with no points.
+Goal text names tags (US-013), tag filtering (US-014) and responsive layout polish (US-015); no development or test data yet exists for this sprint.
 
-**Related:** EPIC-005, EPIC-006, US-013, US-014, US-015, US-016
+**Related:** US-013, US-014, US-015
 <!-- sdlc:auto:end narrative -->
