@@ -2,6 +2,356 @@
 openapi: 3.1.0
 info:
   title: test2
-  version: architecture-v0
+  version: architecture-v1
   description: Designed API from the approved architecture (not extracted from code).
-paths: {}
+paths:
+  /auth/login:
+    post:
+      summary: Sign in with email and password; returns an opaque session token in
+        the body. Invalid credentials return a generic error
+      description: Sign in with email and password; returns an opaque session token
+        in the body. Invalid credentials return a generic error that does not reveal
+        which field was wrong.
+      operationId: post_auth_login
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              description: '{email, password}'
+      responses:
+        '200':
+          description: '{token, user: {id, email}}'
+  /auth/logout:
+    post:
+      summary: End the current session by revoking the bearer token server-side.
+      description: End the current session by revoking the bearer token server-side.
+      operationId: post_auth_logout
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              description: (empty)
+      responses:
+        '200':
+          description: '{status}'
+      security:
+      - bearerAuth: []
+  /auth/password-reset/confirm:
+    post:
+      summary: Set a new password using a valid reset token.
+      description: Set a new password using a valid reset token.
+      operationId: post_auth_password_reset_confirm
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              description: '{token, password}'
+      responses:
+        '200':
+          description: '{status}'
+  /auth/password-reset/request:
+    post:
+      summary: Send a password-reset email for the given address if it exists (always
+        returns success to avoid leaking account existenc
+      description: Send a password-reset email for the given address if it exists
+        (always returns success to avoid leaking account existence).
+      operationId: post_auth_password_reset_request
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              description: '{email}'
+      responses:
+        '200':
+          description: '{status}'
+  /auth/register:
+    post:
+      summary: Create an account with email and password, hash the password, send
+        a confirmation email, and return a session token. Rej
+      description: Create an account with email and password, hash the password, send
+        a confirmation email, and return a session token. Rejects duplicate email
+        and invalid email/password naming the field.
+      operationId: post_auth_register
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              description: '{email, password}'
+      responses:
+        '200':
+          description: '{token, user: {id, email}}'
+  /notes:
+    get:
+      summary: List the signed-in user's notes (title, last-edited time). Supports
+        ?q= keyword full-text search and ?tag= tag filter; e
+      description: List the signed-in user's notes (title, last-edited time). Supports
+        ?q= keyword full-text search and ?tag= tag filter; empty results drive the
+        no-results/empty state.
+      operationId: get_notes
+      parameters: []
+      responses:
+        '200':
+          description: '[{id, title, last_edited_at, tags}]'
+      security:
+      - bearerAuth: []
+    post:
+      summary: Create a new empty note owned by the signed-in user.
+      description: Create a new empty note owned by the signed-in user.
+      operationId: post_notes
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              description: '{title?, content?}'
+      responses:
+        '200':
+          description: '{id, title, content, last_edited_at}'
+      security:
+      - bearerAuth: []
+  /notes/{id}:
+    get:
+      summary: Fetch one of the user's own notes; a note belonging to another user
+        returns 404.
+      description: Fetch one of the user's own notes; a note belonging to another
+        user returns 404.
+      operationId: get_notes_id
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: '{id, title, content, tags, last_edited_at}'
+      security:
+      - bearerAuth: []
+    patch:
+      summary: Update title/content (used by auto-save); updates last-edited time
+        and returns save state.
+      description: Update title/content (used by auto-save); updates last-edited time
+        and returns save state.
+      operationId: patch_notes_id
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              description: '{title?, content?}'
+      responses:
+        '200':
+          description: '{id, last_edited_at, saved: true}'
+      security:
+      - bearerAuth: []
+    delete:
+      summary: Delete one of the user's own notes.
+      description: Delete one of the user's own notes.
+      operationId: delete_notes_id
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: '{status}'
+      security:
+      - bearerAuth: []
+  /notes/{id}/tags:
+    post:
+      summary: Create (if new) and attach a tag to a note.
+      description: Create (if new) and attach a tag to a note.
+      operationId: post_notes_id_tags
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              description: '{name}'
+      responses:
+        '200':
+          description: '{tag: {id, name}}'
+      security:
+      - bearerAuth: []
+  /notes/{id}/tags/{tag_id}:
+    delete:
+      summary: Remove a tag from a note.
+      description: Remove a tag from a note.
+      operationId: delete_notes_id_tags_tag_id
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: tag_id
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: '{status}'
+      security:
+      - bearerAuth: []
+  /tags:
+    get:
+      summary: List the signed-in user's tags.
+      description: List the signed-in user's tags.
+      operationId: get_tags
+      parameters: []
+      responses:
+        '200':
+          description: '[{id, name}]'
+      security:
+      - bearerAuth: []
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+  schemas:
+    users:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        email:
+          type: string
+        password_hash:
+          type: string
+        email_confirmed:
+          type: boolean
+        created_at:
+          type: string
+          format: date-time
+      required:
+      - id
+      - email
+      - password_hash
+      - email_confirmed
+      - created_at
+    sessions:
+      type: object
+      properties:
+        token:
+          type: string
+        user_id:
+          type: string
+          format: uuid
+        created_at:
+          type: string
+          format: date-time
+        last_active_at:
+          type: string
+          format: date-time
+        expires_at:
+          type: string
+          format: date-time
+      required:
+      - token
+      - user_id
+      - created_at
+      - last_active_at
+      - expires_at
+    notes:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        user_id:
+          type: string
+          format: uuid
+        title:
+          type: string
+        content:
+          type: string
+        content_text:
+          type: string
+        search_tsv:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+        last_edited_at:
+          type: string
+          format: date-time
+      required:
+      - id
+      - user_id
+      - title
+      - content
+      - created_at
+      - last_edited_at
+    tags:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        user_id:
+          type: string
+          format: uuid
+        name:
+          type: string
+      required:
+      - id
+      - user_id
+      - name
+    note_tags:
+      type: object
+      properties:
+        note_id:
+          type: string
+          format: uuid
+        tag_id:
+          type: string
+          format: uuid
+      required:
+      - note_id
+      - tag_id
+    password_resets:
+      type: object
+      properties:
+        token:
+          type: string
+        user_id:
+          type: string
+          format: uuid
+        expires_at:
+          type: string
+          format: date-time
+        used:
+          type: boolean
+      required:
+      - token
+      - user_id
+      - expires_at
+      - used
