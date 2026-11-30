@@ -152,6 +152,8 @@ export default function Screen() {
   const [tagError, setTagError] = React.useState("");
   const [formats, setFormats] = React.useState({ bold: false, h3: false, ul: false, ol: false });
   const [pane, setPane] = React.useState("list"); // mobile only
+  const [creating, setCreating] = React.useState(false);
+  const [createError, setCreateError] = React.useState("");
 
   const editorRef = React.useRef(null);
   const titleRef = React.useRef(null);
@@ -292,25 +294,41 @@ export default function Screen() {
     pullEditor();
   };
 
-  const createNote = () => {
-    const id = "n-" + Math.floor(Math.random() * 9000 + 1000);
-    const stamp = new Date().toISOString();
-    const note = {
-      id,
-      user_id: "u-wren",
-      title: "",
-      content: "",
-      content_text: "",
-      tags: activeTag ? [activeTag] : [],
-      created_at: stamp,
-      last_edited_at: stamp,
-    };
-    setNotes((ns) => [note, ...ns]);
-    setSelectedId(id);
-    setSaveState("rest");
-    setQuery("");
-    setPane("editor");
-    focusNew.current = true;
+  // AC-013: creating a note opens an empty note, ready to type a title and content, by
+  // asking the API for one (it takes no input of its own — the note is created empty).
+  // AC-014: once that note is saved it belongs in the notes list, so it is unshifted in
+  // straight away rather than waiting on a later refetch.
+  const createNote = async () => {
+    if (creating) return;
+    setCreateError("");
+    setCreating(true);
+    try {
+      const { data, error } = await api.POST("/notes");
+      if (error || !data) {
+        setCreateError("we couldn’t start a new note just now. please try again.");
+        return;
+      }
+      const note = {
+        id: data.id,
+        user_id: "u-wren",
+        title: data.title,
+        content: data.content,
+        content_text: stripHtml(data.content),
+        tags: activeTag ? [activeTag] : [],
+        created_at: data.createdAt,
+        last_edited_at: data.updatedAt,
+      };
+      setNotes((ns) => [note, ...ns]);
+      setSelectedId(note.id);
+      setSaveState("rest");
+      setQuery("");
+      setPane("editor");
+      focusNew.current = true;
+    } catch {
+      setCreateError("we couldn’t start a new note just now. please try again.");
+    } finally {
+      setCreating(false);
+    }
   };
 
   const openNote = (id) => {
@@ -545,15 +563,23 @@ export default function Screen() {
 
           <Button
             onClick={createNote}
+            disabled={creating}
+            aria-busy={creating || undefined}
             className={
-              "mb-6 flex w-full items-center justify-center gap-2 rounded-full px-5 py-3 text-[15px] " +
+              "mb-3 flex w-full items-center justify-center gap-2 rounded-full px-5 py-3 text-[15px] " +
               focusable
             }
             style={{ backgroundColor: INK, color: CREAM, outlineColor: GOLD }}
           >
             <Plus aria-hidden="true" className="h-4 w-4" />
-            write a new note
+            {creating ? "opening a new note…" : "write a new note"}
           </Button>
+
+          {createError && (
+            <p role="alert" className="mb-3 text-[13px]" style={{ color: "#9c4a2f" }}>
+              {createError}
+            </p>
+          )}
 
           <div className="mb-5">
             <Label
@@ -646,6 +672,7 @@ export default function Screen() {
               action={
                 <Button
                   onClick={createNote}
+                  disabled={creating}
                   className={"rounded-full px-5 py-2.5 text-sm " + focusable}
                   style={{ backgroundColor: INK, color: CREAM, outlineColor: GOLD }}
                 >
@@ -771,6 +798,7 @@ export default function Screen() {
               </p>
               <Button
                 onClick={createNote}
+                disabled={creating}
                 className={"mt-6 rounded-full px-6 py-3 text-[15px] " + focusable}
                 style={{ backgroundColor: INK, color: CREAM, outlineColor: GOLD }}
               >

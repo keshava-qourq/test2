@@ -103,4 +103,63 @@ describe("Notes screen", () => {
     expect(mockNavigate).not.toHaveBeenCalled();
     expect(getSessionToken()).not.toBeNull();
   });
+
+  it("[AC-013] choosing to create a new note opens an empty note ready for title and content", async () => {
+    mockValidSession();
+    const stamp = new Date().toISOString();
+    (api.POST as ReturnType<typeof vi.fn>).mockResolvedValueOnce({
+      data: { id: "n-9001", title: "", content: "", createdAt: stamp, updatedAt: stamp },
+      response: { status: 201 },
+    });
+    renderScreen();
+
+    await waitFor(() => expect(api.GET).toHaveBeenCalledWith("/auth/me"));
+
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: "write a new note" }));
+
+    await waitFor(() => expect(api.POST).toHaveBeenCalledWith("/notes"));
+    expect(screen.getByLabelText("title")).toHaveValue("");
+    expect(screen.getByText("start writing — it saves itself as you go")).toBeInTheDocument();
+  });
+
+  it("[AC-014] the newly created note appears in the notes list once it is saved", async () => {
+    mockValidSession();
+    const stamp = new Date().toISOString();
+    (api.POST as ReturnType<typeof vi.fn>).mockResolvedValueOnce({
+      data: { id: "n-9002", title: "", content: "", createdAt: stamp, updatedAt: stamp },
+      response: { status: 201 },
+    });
+    renderScreen();
+
+    await waitFor(() => expect(api.GET).toHaveBeenCalledWith("/auth/me"));
+
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: "write a new note" }));
+    await waitFor(() => expect(api.POST).toHaveBeenCalledWith("/notes"));
+
+    await user.type(screen.getByLabelText("title"), "grocery list");
+
+    const list = screen.getByRole("list");
+    expect(within(list).getByText("grocery list")).toBeInTheDocument();
+  });
+
+  it("[AC-013] shows an error and leaves the note list unchanged when creating a note fails", async () => {
+    mockValidSession();
+    (api.POST as ReturnType<typeof vi.fn>).mockResolvedValueOnce({
+      error: { message: "boom" },
+      response: { status: 500 },
+    });
+    renderScreen();
+
+    await waitFor(() => expect(api.GET).toHaveBeenCalledWith("/auth/me"));
+
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: "write a new note" }));
+
+    await waitFor(() => expect(api.POST).toHaveBeenCalledWith("/notes"));
+    expect(
+      await screen.findByText("we couldn’t start a new note just now. please try again."),
+    ).toBeInTheDocument();
+  });
 });

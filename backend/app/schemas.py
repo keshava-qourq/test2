@@ -5,6 +5,8 @@ generated route returns until it has been implemented. Every model is an ApiMode
 so its JSON uses camelCase names (app/api_model.py).
 """
 
+from datetime import datetime
+
 from app.api_model import ApiModel
 
 
@@ -41,3 +43,13 @@ class RegisterResponse(ApiModel):
     # "token", not "access_token": matches `LoginResponse.token` (app/auth.py), since
     # registering signs the new account in the same way logging in does.
     token: str
+
+
+class NoteResponse(ApiModel):
+    """AC-013: an empty note, ready for its title and content to be typed in."""
+
+    id: str
+    title: str
+    content: str
+    created_at: datetime
+    updated_at: datetime
