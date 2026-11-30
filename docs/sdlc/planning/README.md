@@ -5,15 +5,15 @@
 <!-- sdlc:auto:start narrative -->
 ### EPIC-001 · approved · source: planning:EPIC-001
 
-Email and password registration and sign-in so each user has a private account.
+Email and password registration and sign-in so each user has a private account, covering account creation, sign-in, sign-out, and session security.
 
-Covers account creation, sign-in, sign-out, and session security as checkable outcomes. Assumption: authentication uses email/password only; no social login or SSO.
+Assumption: authentication uses email/password only; no social login or SSO.
 
 **Related:** US-001, US-002, US-003
 
 ### EPIC-002 · approved · source: planning:EPIC-002
 
-Each user sees only their own notes, available on any device after sign-in.
+Each user sees only their own notes, and those notes are available on any device after sign-in.
 
 Assumption: no note sharing or collaboration between users; standard data protection at modest consumer scale with no sector-specific compliance.
 
@@ -51,35 +51,35 @@ Assumption: responsive web app only; no native mobile or desktop apps. Assumptio
 
 **Related:** US-015, US-016
 
-### SPRINT-1 · approved · source: plan:Sprint 1; dev:sprint-build
+### SPRINT-1 · approved · source: planning:Sprint 1
 
-Sprint 1 goal: stand up registration, sign-in, sign-out/session expiry, and basic note creation. Capacity 20.
+Stand up registration, sign-in, sign-out/session expiry, and basic note creation.
 
-Plan states the sprint goal covers registration, sign-in, sign-out/session expiry, and basic note creation (US-001, US-002, US-003, US-006). Development's ticket list also assigns US-016 (free-to-use) to Sprint 1, which is not mentioned in the sprint goal text -- recorded here as given, noting the discrepancy between the stated goal and the ticket assignment.
+Capacity: 20 points. Plan version 1, approved. Tickets confirmed against this sprint by the development run: US-001, US-002, US-003, US-006, US-016.
 
-**Related:** US-001, US-002, US-003, US-006, US-016
+**Related:** EPIC-001, EPIC-003, US-001, US-002, US-003, US-006, US-016
 
-### SPRINT-2 · approved · source: plan:Sprint 2; dev:sprint-build
+### SPRINT-2 · approved · source: planning:Sprint 2
 
-Sprint 2 goal: complete the note lifecycle (edit, delete, list) and enforce per-user privacy and cross-device access. Capacity 20.
+Complete the note lifecycle (edit, delete, list) and enforce per-user privacy and cross-device access.
 
-Development's ticket list confirms this sprint covers US-004 (per-user privacy), US-005 (cross-device access), US-007 (edit), US-009 (delete), US-010 (notes list) -- consistent with the stated goal.
+Capacity: 20 points. Plan version 1, approved. Tickets confirmed against this sprint by the development run: US-004, US-005, US-007, US-009, US-010.
 
-**Related:** US-004, US-005, US-007, US-009, US-010
+**Related:** EPIC-002, EPIC-003, US-004, US-005, US-007, US-009, US-010
 
-### SPRINT-3 · approved · source: plan:Sprint 3
+### SPRINT-3 · approved · source: planning:Sprint 3
 
-Sprint 3 goal: add auto-save, rich text formatting and keyword search. Capacity 20.
+Add auto-save, rich text formatting and keyword search.
 
-Goal text names auto-save (US-008), rich text formatting (US-011) and keyword search (US-012); no development or test data yet exists for this sprint.
+Capacity: 20 points. Plan version 1, approved. No development-run ticket data available yet to confirm exact story assignment for this sprint.
 
-**Related:** US-008, US-011, US-012
+**Related:** EPIC-003, EPIC-004, EPIC-005
 
-### SPRINT-4 · approved · source: plan:Sprint 4
+### SPRINT-4 · approved · source: planning:Sprint 4
 
-Sprint 4 goal: add tags, tag filtering, and finish responsive layout polish. Capacity 20.
+Add tags, tag filtering, and finish responsive layout polish.
 
-Goal text names tags (US-013), tag filtering (US-014) and responsive layout polish (US-015); no development or test data yet exists for this sprint.
+Capacity: 20 points. Plan version 1, approved. No development-run ticket data available yet to confirm exact story assignment for this sprint.
 
-**Related:** US-013, US-014, US-015
+**Related:** EPIC-005, EPIC-006
 <!-- sdlc:auto:end narrative -->
