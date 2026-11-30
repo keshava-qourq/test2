@@ -162,4 +162,26 @@ describe("Notes screen", () => {
       await screen.findByText("we couldn’t start a new note just now. please try again."),
     ).toBeInTheDocument();
   });
+
+  it("[AC-036] never prompts to pay, enter billing details, or subscribe", async () => {
+    mockValidSession();
+    renderScreen();
+
+    await waitFor(() => expect(api.GET).toHaveBeenCalledWith("/auth/me"));
+
+    expect(screen.queryByText(/subscribe|subscription/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/upgrade (to|now)/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/billing (details|information|address)/i)).not.toBeInTheDocument();
+    expect(
+      screen.queryByText(/payment (method|details|required|information)/i),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByText(/credit card number|card number|cvv|expiry date/i),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByText(/premium|free trial|go pro\b|pay now/i)).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/card number|cvv|expiry/i)).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /subscribe|upgrade|pay now|add payment method/i }),
+    ).not.toBeInTheDocument();
+  });
 });
