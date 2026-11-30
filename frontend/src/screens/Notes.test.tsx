@@ -1,0 +1,106 @@
+import { render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { MemoryRouter } from "react-router-dom";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { getSessionToken, setSessionToken, clearSessionToken } from "@/lib/api";
+import { api } from "@/api/client";
+import Screen from "./Notes";
+
+// The Notes screen must call the API only through the generated client
+// (src/api/client.ts), so the client is mocked here rather than global fetch:
+// see src/test-setup.ts for why a raw fetch stub answers every unit test with 503.
+vi.mock("@/api/client", () => ({
+  api: { GET: vi.fn(), POST: vi.fn() },
+}));
+
+const mockNavigate = vi.fn();
+vi.mock("@/lib/navigate", () => ({
+  useNavigate: () => mockNavigate,
+}));
+
+const CURRENT_USER = { id: "u-wren", email: "wren.hollis@fastmail.com", role: "user" };
+
+function mockValidSession() {
+  (api.GET as ReturnType<typeof vi.fn>).mockResolvedValue({
+    data: CURRENT_USER,
+    response: { status: 200 },
+  });
+}
+
+function mockInvalidSession() {
+  (api.GET as ReturnType<typeof vi.fn>).mockResolvedValue({
+    error: { message: "Sign in first." },
+    response: { status: 401 },
+  });
+}
+
+function renderScreen() {
+  render(
+    <MemoryRouter>
+      <Screen />
+    </MemoryRouter>,
+  );
+}
+
+beforeEach(() => {
+  setSessionToken(crypto.randomUUID());
+});
+
+afterEach(() => {
+  clearSessionToken();
+  vi.clearAllMocks();
+});
+
+describe("Notes screen", () => {
+  it("[AC-007] signing out calls the logout endpoint, ends the session, and returns to sign in", async () => {
+    mockValidSession();
+    (api.POST as ReturnType<typeof vi.fn>).mockResolvedValueOnce({ data: undefined });
+    renderScreen();
+
+    await waitFor(() => expect(api.GET).toHaveBeenCalledWith("/auth/me"));
+
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: "sign out" }));
+
+    const dialog = await screen.findByRole("alertdialog");
+    await user.click(within(dialog).getByRole("button", { name: "sign out" }));
+
+    await waitFor(() => expect(api.POST).toHaveBeenCalledWith("/auth/logout"));
+    await waitFor(() => expect(getSessionToken()).toBeNull());
+    await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith("sign-in"));
+  });
+
+  it("[AC-007] ends the session locally and returns to sign in even when the logout request fails", async () => {
+    mockValidSession();
+    (api.POST as ReturnType<typeof vi.fn>).mockRejectedValueOnce(new Error("network down"));
+    renderScreen();
+
+    await waitFor(() => expect(api.GET).toHaveBeenCalledWith("/auth/me"));
+
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: "sign out" }));
+    const dialog = await screen.findByRole("alertdialog");
+    await user.click(within(dialog).getByRole("button", { name: "sign out" }));
+
+    await waitFor(() => expect(getSessionToken()).toBeNull());
+    await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith("sign-in"));
+  });
+
+  it("[AC-008] redirects to sign in and clears the session once it is no longer valid", async () => {
+    mockInvalidSession();
+    renderScreen();
+
+    await waitFor(() => expect(getSessionToken()).toBeNull());
+    await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith("sign-in"));
+  });
+
+  it("[AC-008] stays on notes and keeps the session when it is still valid", async () => {
+    mockValidSession();
+    renderScreen();
+
+    await waitFor(() => expect(api.GET).toHaveBeenCalledWith("/auth/me"));
+    expect(mockNavigate).not.toHaveBeenCalled();
+    expect(getSessionToken()).not.toBeNull();
+  });
+});

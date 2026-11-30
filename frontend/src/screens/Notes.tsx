@@ -6,6 +6,8 @@ import * as UI from "@/lib/ui";
 import { Icons } from "@/lib/icons";
 import { brand } from "@/lib/brand";
 import { useNavigate } from "@/lib/navigate";
+import { api } from "@/api/client";
+import { clearSessionToken } from "@/lib/api";
 
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
 const { Button, Input, Label, Badge, Empty } = UI;
@@ -185,6 +187,42 @@ export default function Screen() {
     if (dialogBtn.current) dialogBtn.current.focus();
     return () => window.removeEventListener("keydown", onKey);
   }, [dialog]);
+
+  // AC-008: before showing notes, confirm the session is still valid. A session that
+  // has gone invalid (expired from inactivity, or revoked) is reported by the API as
+  // unauthorized, and that sends the visitor back to sign in rather than their notes.
+  React.useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const { data } = await api.GET("/auth/me");
+        if (!cancelled && !data) {
+          clearSessionToken();
+          navigate("sign-in");
+        }
+      } catch {
+        // A network hiccup is not a session expiry: stay put and let a retry recover.
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // AC-007: sign out ends the session immediately. The server call revokes the bearer
+  // token; the session is cleared locally and the visitor sent back to sign in either
+  // way, so a token the server could not reach stays unusable here too.
+  const signOut = async () => {
+    try {
+      await api.POST("/auth/logout");
+    } catch {
+      // The session still ends locally even when the request itself fails.
+    }
+    clearSessionToken();
+    setDialog(null);
+    navigate("sign-in");
+  };
 
   const selected = notes.find((n) => n.id === selectedId) || null;
 
@@ -1098,7 +1136,7 @@ export default function Screen() {
                 {dialog === "delete" ? "keep the note" : "stay signed in"}
               </Button>
               <Button
-                onClick={() => (dialog === "delete" ? confirmDelete() : navigate("sign-in"))}
+                onClick={() => (dialog === "delete" ? confirmDelete() : signOut())}
                 className={"rounded-full px-6 py-3 text-[15px] " + focusable}
                 style={{
                   backgroundColor: dialog === "delete" ? "#9c4a2f" : INK,

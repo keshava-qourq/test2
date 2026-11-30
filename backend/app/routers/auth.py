@@ -5,16 +5,18 @@ new account and signing one in stay in their own modules; app/auth.py's helpers 
 reused here (find_user, ensure_user, issue_token).
 """
 
+from datetime import UTC, datetime
 from typing import Annotated
 
 from email_validator import EmailNotValidError, validate_email
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, status
 from sqlalchemy.orm import Session
 
-from app.auth import USER_ROLE, ensure_user, find_user, issue_token
+from app.auth import USER_ROLE, current_session, ensure_user, find_user, issue_token
 from app.database import get_db
 from app.errors import EMAIL_ALREADY_REGISTERED, INVALID_EMAIL, INVALID_PASSWORD
 from app.mailer import send_confirmation_email
+from app.models import UserSession
 from app.schemas import RegisterRequest, RegisterResponse
 
 router = APIRouter(prefix="/auth", tags=["Auth"])
@@ -58,4 +60,19 @@ def register(
     assert user is not None  # just created, inside the same session
     send_confirmation_email(user.email)
 
-    return RegisterResponse(token=issue_token(user))
+    token = issue_token(session, user)
+    session.commit()
+
+    return RegisterResponse(token=token)
+
+
+@router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)
+def logout(
+    record: Annotated[UserSession, Depends(current_session)],
+    session: Annotated[Session, Depends(get_db)],
+) -> None:
+    # AC-007: revoke the session row server-side so the bearer token can no longer be
+    # used to sign in or reach notes.
+    record.revoked_at = datetime.now(UTC)
+    session.commit()
+    return None

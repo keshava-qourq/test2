@@ -3,6 +3,16 @@ import { NavLink, Navigate, Outlet, Route, Routes } from "react-router-dom";
 import Register from "@/screens/Register";
 import SignIn from "@/screens/SignIn";
 import Notes from "@/screens/Notes";
+import { getSessionToken } from "@/lib/api";
+
+// AC-007 / AC-008: the screens behind sign-in never render without a session. Signing
+// out clears the session before leaving, and an expired one is caught by the screen
+// itself on load, but either way landing here with no token sends a visitor to sign in
+// instead of their notes.
+function RequireSession() {
+  if (!getSessionToken()) return <Navigate to="/sign-in" replace />;
+  return <Outlet />;
+}
 
 const navLinkClass = ({ isActive }: { isActive: boolean }) =>
   [
@@ -46,8 +56,10 @@ export default function App() {
     <Routes>
       <Route path="/register" element={<Register />} />
       <Route path="/sign-in" element={<SignIn />} />
-      <Route element={<Shell />}>
-        <Route path="/notes" element={<Notes />} />
+      <Route element={<RequireSession />}>
+        <Route element={<Shell />}>
+          <Route path="/notes" element={<Notes />} />
+        </Route>
       </Route>
       <Route path="*" element={<Navigate to="/sign-in" replace />} />
     </Routes>

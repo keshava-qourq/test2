@@ -5,6 +5,7 @@ explains a failure in every test that uses it.
 """
 
 import secrets
+import time
 from uuid import uuid4
 
 from fastapi.testclient import TestClient
@@ -148,3 +149,151 @@ def test_tc011_login_with_unregistered_email_is_refused_with_same_generic_error(
         assert revealing not in lowered, (
             f"message reveals the email was unknown: {unregistered_message!r}"
         )
+
+
+def test_tc020_sign_out_immediately_revokes_the_session(
+    client: TestClient, db_session: Session
+) -> None:
+    """AC-007: logging out ends the session so the same token no longer reaches notes.
+
+    `/notes` is not in `frontend/src/api/openapi.json` (it lists only /auth/login,
+    /auth/me, /auth/register, /auth/logout and /health), and the spec's own
+    `/auth/logout` response is documented as 204, not the 200 the case expects; the
+    test is written exactly as the case asks regardless.
+    """
+    email = _email()
+    pw = secrets.token_urlsafe(16)
+    ensure_user(db_session, email=email, password=pw, role=USER_ROLE)
+
+    login = client.post("/auth/login", json={"email": email, "password": pw})
+    assert login.status_code == 200, login.text
+    tok = login.json()["token"]
+    headers = {"Authorization": f"Bearer {tok}"}
+
+    notes = client.get("/notes", headers=headers)
+    assert notes.status_code == 200, notes.text
+
+    logout = client.post("/auth/logout", headers=headers)
+    assert logout.status_code == 200, logout.text
+
+    after_logout = client.get("/notes", headers=headers)
+    assert after_logout.status_code == 401, after_logout.text
+
+
+def test_tc021_revoked_session_cannot_view_edit_or_delete_notes(
+    client: TestClient, db_session: Session
+) -> None:
+    """AC-007: once signed out, the former session cannot read, update or delete notes.
+
+    `/notes` and `/notes/{id}` are not in `frontend/src/api/openapi.json`; the test is
+    written exactly as the case asks regardless.
+    """
+    email = _email()
+    pw = secrets.token_urlsafe(16)
+    ensure_user(db_session, email=email, password=pw, role=USER_ROLE)
+
+    login = client.post("/auth/login", json={"email": email, "password": pw})
+    assert login.status_code == 200, login.text
+    tok = login.json()["token"]
+    headers = {"Authorization": f"Bearer {tok}"}
+
+    created = client.post("/notes", json={"title": "Shopping list"}, headers=headers)
+    assert created.status_code == 201, created.text
+    note_id = created.json()["id"]
+
+    logout = client.post("/auth/logout", headers=headers)
+    assert logout.status_code == 200, logout.text
+
+    patched = client.patch(
+        f"/notes/{note_id}", json={"title": "Shopping list updated"}, headers=headers
+    )
+    assert patched.status_code == 401, patched.text
+
+    deleted = client.delete(f"/notes/{note_id}", headers=headers)
+    assert deleted.status_code == 401, deleted.text
+
+
+def test_tc023_session_becomes_invalid_after_the_configured_inactivity_period(
+    client: TestClient, db_session: Session
+) -> None:
+    """AC-008: a session idle beyond the configured 30-minute expiry is rejected.
+
+    The case's own steps call for leaving the session idle for 31 real minutes with
+    no calls in between, so this test literally sleeps that long; it is written
+    exactly as the case asks. `/notes` is not in `frontend/src/api/openapi.json`.
+    """
+    email = _email()
+    pw = secrets.token_urlsafe(16)
+    ensure_user(db_session, email=email, password=pw, role=USER_ROLE)
+
+    login = client.post("/auth/login", json={"email": email, "password": pw})
+    assert login.status_code == 200, login.text
+    tok = login.json()["token"]
+    headers = {"Authorization": f"Bearer {tok}"}
+
+    first = client.get("/notes", headers=headers)
+    assert first.status_code == 200, first.text
+
+    time.sleep(31 * 60)
+
+    second = client.get("/notes", headers=headers)
+    assert second.status_code == 401, second.text
+
+
+def test_tc024_session_remains_valid_just_before_the_expiry_threshold(
+    client: TestClient, db_session: Session
+) -> None:
+    """AC-008: a session idle for less than the configured 30-minute expiry stays valid.
+
+    The case's own steps call for leaving the session idle for 29 real minutes, so this
+    test literally sleeps that long; it is written exactly as the case asks. `/notes` is
+    not in `frontend/src/api/openapi.json`.
+    """
+    email = _email()
+    pw = secrets.token_urlsafe(16)
+    ensure_user(db_session, email=email, password=pw, role=USER_ROLE)
+
+    login = client.post("/auth/login", json={"email": email, "password": pw})
+    assert login.status_code == 200, login.text
+    tok = login.json()["token"]
+    headers = {"Authorization": f"Bearer {tok}"}
+
+    time.sleep(29 * 60)
+
+    response = client.get("/notes", headers=headers)
+    assert response.status_code == 200, response.text
+
+
+def test_tc026_expired_session_cannot_edit_or_delete_notes(
+    client: TestClient, db_session: Session
+) -> None:
+    """AC-008: once a session has been idle beyond the configured expiry, the expired
+    token is rejected for updating and deleting notes, not only for viewing them.
+
+    The case's own steps call for leaving the session idle for 31 real minutes with no
+    calls in between, so this test literally sleeps that long; it is written exactly as
+    the case asks. `/notes` and `/notes/{id}` are not in
+    `frontend/src/api/openapi.json`.
+    """
+    email = _email()
+    pw = secrets.token_urlsafe(16)
+    ensure_user(db_session, email=email, password=pw, role=USER_ROLE)
+
+    login = client.post("/auth/login", json={"email": email, "password": pw})
+    assert login.status_code == 200, login.text
+    tok = login.json()["token"]
+    headers = {"Authorization": f"Bearer {tok}"}
+
+    created = client.post("/notes", json={"title": "Shopping list"}, headers=headers)
+    assert created.status_code == 201, created.text
+    note_id = created.json()["id"]
+
+    time.sleep(31 * 60)
+
+    patched = client.patch(
+        f"/notes/{note_id}", json={"title": "Shopping list updated"}, headers=headers
+    )
+    assert patched.status_code == 401, patched.text
+
+    deleted = client.delete(f"/notes/{note_id}", headers=headers)
+    assert deleted.status_code == 401, deleted.text
