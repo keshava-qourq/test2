@@ -59,6 +59,8 @@ export default function Screen() {
   const [dialog, setDialog] = React.useState(null); // null | 'delete' | 'signout'
   const [tagDraft, setTagDraft] = React.useState("");
   const [tagError, setTagError] = React.useState("");
+  const [tagSaving, setTagSaving] = React.useState(false);
+  const [tagRemovingId, setTagRemovingId] = React.useState(null);
   const [formats, setFormats] = React.useState(EMPTY_FORMAT_STATE);
   const [pane, setPane] = React.useState("list"); // mobile only
   const [creating, setCreating] = React.useState(false);
@@ -177,6 +179,18 @@ export default function Screen() {
     }
   }, []);
 
+  // AC-030: the signed-in user's own tags, loaded once so they are ready to reuse when
+  // adding a tag to any note.
+  const loadTags = React.useCallback(async () => {
+    try {
+      const { data } = await api.GET("/tags");
+      if (Array.isArray(data)) setTags(data);
+    } catch {
+      // Tags are a convenience list to pick from again; a failed fetch just leaves it
+      // empty and a new tag can still be typed and created on a note.
+    }
+  }, []);
+
   // AC-008: before showing notes, confirm the session is still valid. A session that
   // has gone invalid (expired from inactivity, or revoked) is reported by the API as
   // unauthorized, and that sends the visitor back to sign in rather than their notes.
@@ -193,6 +207,7 @@ export default function Screen() {
         }
         setCurrentUser(data);
         loadNotes();
+        loadTags();
       } catch {
         // A network hiccup is not a session expiry: stay put and let a retry recover.
       }
@@ -389,7 +404,10 @@ export default function Screen() {
     }
   };
 
-  const attachTag = (rawName) => {
+  // AC-030: adding a new tag of the signed-in user's own naming attaches it to the note
+  // being viewed or edited, through the API, and the tag becomes available to apply to
+  // other notes (it is added to the shared tags list too).
+  const attachTag = async (rawName) => {
     const name = rawName.trim().toLowerCase();
     if (!name) {
       setTagError("give the tag a name first");
@@ -399,27 +417,58 @@ export default function Screen() {
       setTagError("tags work best under 24 characters");
       return;
     }
-    let tag = tags.find((t) => t.name === name);
-    if (!tag) {
-      tag = {
-        id: "t-" + name.replace(/[^a-z0-9]+/g, "-") + "-" + Math.floor(Math.random() * 900),
-        name,
-      };
-      setTags((ts) => [...ts, tag]);
-    }
-    if (selected && selected.tags.indexOf(tag.id) !== -1) {
+    if (!selected) return;
+    if (selected.tags.map(tagName).indexOf(name) !== -1) {
       setTagError("“" + name + "” is already on this note");
       return;
     }
     setTagError("");
-    setTagDraft("");
-    patchNote({ tags: selected ? [...selected.tags, tag.id] : [tag.id] });
+    setTagSaving(true);
+    const noteId = selected.id;
+    try {
+      const { data, error } = await api.POST("/notes/{id}/tags", {
+        params: { path: { id: noteId } },
+        body: { name },
+      });
+      if (error || !data) {
+        setTagError("we couldn’t add that tag just now. please try again.");
+        return;
+      }
+      setTags((ts) => (ts.some((t) => t.id === data.id) ? ts : [...ts, data]));
+      setTagDraft("");
+      setNotes((ns) => ns.map((n) => (n.id === noteId ? { ...n, tags: [...n.tags, data.id] } : n)));
+    } catch {
+      setTagError("we couldn’t add that tag just now. please try again.");
+    } finally {
+      setTagSaving(false);
+    }
   };
 
-  const removeTag = (tagId) => {
+  // AC-031: removing a tag from the note asks the API to detach it, so once it
+  // succeeds the tag is no longer associated with this note here (the tag itself, and
+  // its attachment to any other note, is untouched).
+  const removeTag = async (tagId) => {
     if (!selected) return;
-    patchNote({ tags: selected.tags.filter((t) => t !== tagId) });
-    if (activeTag === tagId && countFor(tagId) <= 1) setActiveTag(null);
+    setTagError("");
+    setTagRemovingId(tagId);
+    const noteId = selected.id;
+    try {
+      const { error } = await api.DELETE("/notes/{id}/tags/{tag_id}", {
+        params: { path: { id: noteId, tag_id: tagId } },
+      });
+      if (error) {
+        setTagError("we couldn’t remove that tag just now. please try again.");
+        return;
+      }
+      setNotes((ns) =>
+        ns.map((n) => (n.id === noteId ? { ...n, tags: n.tags.filter((t) => t !== tagId) } : n)),
+      );
+      if (activeTag === tagId && countFor(tagId) <= 1) setActiveTag(null);
+    } catch {
+      setTagError("we couldn’t remove that tag just now. please try again.");
+    } finally {
+      setTagRemovingId(null);
+    }
   };
 
   const runSync = () => {
@@ -1093,6 +1142,8 @@ export default function Screen() {
                       <button
                         type="button"
                         onClick={() => removeTag(tid)}
+                        disabled={tagRemovingId === tid}
+                        aria-busy={tagRemovingId === tid || undefined}
                         aria-label={"remove tag " + tagName(tid) + " from this note"}
                         className={
                           "flex h-7 w-7 items-center justify-center rounded-full " + focusable
@@ -1142,10 +1193,12 @@ export default function Screen() {
                   </div>
                   <Button
                     type="submit"
+                    disabled={tagSaving}
+                    aria-busy={tagSaving || undefined}
                     className={"rounded-full px-5 py-2.5 text-sm " + focusable}
                     style={{ backgroundColor: tint(0.1), color: INK, outlineColor: GOLD }}
                   >
-                    add tag
+                    {tagSaving ? "adding tag…" : "add tag"}
                   </Button>
                 </form>
                 {tagError && (

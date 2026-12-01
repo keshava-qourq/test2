@@ -83,3 +83,18 @@ class NoteListItem(ApiModel):
     id: str
     title: str
     updated_at: datetime
+
+
+class TagResponse(ApiModel):
+    """AC-030: a tag of the signed-in user's own naming, available to apply to any of
+    their notes."""
+
+    id: str
+    name: str
+
+
+class TagCreateRequest(ApiModel):
+    """AC-030: adding a tag to a note by name; a tag of that name is created for the
+    signed-in user if they do not already have one, then attached to the note."""
+
+    name: str

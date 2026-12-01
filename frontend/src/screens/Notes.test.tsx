@@ -1252,4 +1252,179 @@ describe("Notes screen", () => {
       { timeout: 2000 },
     );
   });
+
+  it("[AC-030] adding a new tag attaches it to the note and offers it for other notes", async () => {
+    mockApi({
+      notes: {
+        data: [{ id: "n-1", title: "levain notes", updatedAt: "2026-11-30T08:00:00" }],
+        response: { status: 200 },
+      },
+      detail: {
+        "n-1": {
+          data: {
+            id: "n-1",
+            title: "levain notes",
+            content: "<p>hello</p>",
+            createdAt: "2026-11-20T08:00:00",
+            updatedAt: "2026-11-30T08:00:00",
+          },
+          response: { status: 200 },
+        },
+      },
+    });
+    (api.POST as ReturnType<typeof vi.fn>).mockResolvedValueOnce({
+      data: { id: "t-baking", name: "baking" },
+      response: { status: 201 },
+    });
+    renderScreen();
+
+    await screen.findByRole("textbox", { name: "note" });
+    const user = userEvent.setup();
+    await user.type(screen.getByLabelText("add a tag"), "baking");
+    await user.click(screen.getByRole("button", { name: "add tag" }));
+
+    await waitFor(() =>
+      expect(api.POST).toHaveBeenCalledWith("/notes/{id}/tags", {
+        params: { path: { id: "n-1" } },
+        body: { name: "baking" },
+      }),
+    );
+    expect(
+      await screen.findByRole("button", { name: "remove tag baking from this note" }),
+    ).toBeInTheDocument();
+    expect(screen.getByLabelText("add a tag")).toHaveValue("");
+  });
+
+  it("[AC-030] shows a message when a new tag cannot be attached", async () => {
+    mockApi({
+      notes: {
+        data: [{ id: "n-1", title: "levain notes", updatedAt: "2026-11-30T08:00:00" }],
+        response: { status: 200 },
+      },
+      detail: {
+        "n-1": {
+          data: {
+            id: "n-1",
+            title: "levain notes",
+            content: "<p>hello</p>",
+            createdAt: "2026-11-20T08:00:00",
+            updatedAt: "2026-11-30T08:00:00",
+          },
+          response: { status: 200 },
+        },
+      },
+    });
+    (api.POST as ReturnType<typeof vi.fn>).mockResolvedValueOnce({
+      error: { message: "boom" },
+      response: { status: 500 },
+    });
+    renderScreen();
+
+    await screen.findByRole("textbox", { name: "note" });
+    const user = userEvent.setup();
+    await user.type(screen.getByLabelText("add a tag"), "baking");
+    await user.click(screen.getByRole("button", { name: "add tag" }));
+
+    expect(
+      await screen.findByText("we couldn’t add that tag just now. please try again."),
+    ).toBeInTheDocument();
+  });
+
+  it("[AC-031] removing a tag detaches it from the note", async () => {
+    mockApi({
+      notes: {
+        data: [{ id: "n-1", title: "levain notes", updatedAt: "2026-11-30T08:00:00" }],
+        response: { status: 200 },
+      },
+      detail: {
+        "n-1": {
+          data: {
+            id: "n-1",
+            title: "levain notes",
+            content: "<p>hello</p>",
+            createdAt: "2026-11-20T08:00:00",
+            updatedAt: "2026-11-30T08:00:00",
+          },
+          response: { status: 200 },
+        },
+      },
+    });
+    (api.POST as ReturnType<typeof vi.fn>).mockResolvedValueOnce({
+      data: { id: "t-baking", name: "baking" },
+      response: { status: 201 },
+    });
+    (api.DELETE as ReturnType<typeof vi.fn>).mockResolvedValueOnce({
+      data: undefined,
+      response: { status: 204 },
+    });
+    renderScreen();
+
+    await screen.findByRole("textbox", { name: "note" });
+    const user = userEvent.setup();
+    await user.type(screen.getByLabelText("add a tag"), "baking");
+    await user.click(screen.getByRole("button", { name: "add tag" }));
+    const removeButton = await screen.findByRole("button", {
+      name: "remove tag baking from this note",
+    });
+
+    await user.click(removeButton);
+
+    await waitFor(() =>
+      expect(api.DELETE).toHaveBeenCalledWith("/notes/{id}/tags/{tag_id}", {
+        params: { path: { id: "n-1", tag_id: "t-baking" } },
+      }),
+    );
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("button", { name: "remove tag baking from this note" }),
+      ).not.toBeInTheDocument(),
+    );
+    expect(
+      screen.getByText("none yet — add one below to group it with others"),
+    ).toBeInTheDocument();
+  });
+
+  it("[AC-031] shows a message when a tag cannot be removed", async () => {
+    mockApi({
+      notes: {
+        data: [{ id: "n-1", title: "levain notes", updatedAt: "2026-11-30T08:00:00" }],
+        response: { status: 200 },
+      },
+      detail: {
+        "n-1": {
+          data: {
+            id: "n-1",
+            title: "levain notes",
+            content: "<p>hello</p>",
+            createdAt: "2026-11-20T08:00:00",
+            updatedAt: "2026-11-30T08:00:00",
+          },
+          response: { status: 200 },
+        },
+      },
+    });
+    (api.POST as ReturnType<typeof vi.fn>).mockResolvedValueOnce({
+      data: { id: "t-baking", name: "baking" },
+      response: { status: 201 },
+    });
+    (api.DELETE as ReturnType<typeof vi.fn>).mockResolvedValueOnce({
+      error: { message: "boom" },
+      response: { status: 500 },
+    });
+    renderScreen();
+
+    await screen.findByRole("textbox", { name: "note" });
+    const user = userEvent.setup();
+    await user.type(screen.getByLabelText("add a tag"), "baking");
+    await user.click(screen.getByRole("button", { name: "add tag" }));
+    const removeButton = await screen.findByRole("button", {
+      name: "remove tag baking from this note",
+    });
+
+    await user.click(removeButton);
+
+    expect(
+      await screen.findByText("we couldn’t remove that tag just now. please try again."),
+    ).toBeInTheDocument();
+  });
 });
