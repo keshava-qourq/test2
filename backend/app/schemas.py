@@ -6,6 +6,7 @@ so its JSON uses camelCase names (app/api_model.py).
 """
 
 from datetime import datetime
+from typing import Literal
 
 from app.api_model import ApiModel
 
@@ -60,6 +61,19 @@ class NoteUpdateRequest(ApiModel):
 
     title: str | None = None
     content: str | None = None
+
+
+class NoteSaveResponse(ApiModel):
+    """AC-016/AC-017/AC-018: what PATCH /notes/{id} (auto-save) returns -- the saved
+    title/content and last-edited time, plus the save state so the interface can show
+    that the save has completed."""
+
+    id: str
+    title: str
+    content: str
+    created_at: datetime
+    updated_at: datetime
+    save_state: Literal["saved"] = "saved"
 
 
 class NoteListItem(ApiModel):

@@ -759,6 +759,156 @@ describe("Notes screen", () => {
     expect(screen.getByRole("button", { name: "write your first note" })).toBeInTheDocument();
   });
 
+  it("[AC-016] saves changes automatically while typing, with no save button to press", async () => {
+    mockApi({
+      notes: {
+        data: [{ id: "n-1", title: "levain notes", updatedAt: "2026-11-30T08:00:00" }],
+        response: { status: 200 },
+      },
+      detail: {
+        "n-1": {
+          data: {
+            id: "n-1",
+            title: "levain notes",
+            content: "<p>hello</p>",
+            createdAt: "2026-11-20T08:00:00",
+            updatedAt: "2026-11-30T08:00:00",
+          },
+          response: { status: 200 },
+        },
+      },
+    });
+    (api.PATCH as ReturnType<typeof vi.fn>).mockResolvedValue({
+      data: {
+        id: "n-1",
+        title: "levain sourdough",
+        content: "<p>hello</p>",
+        createdAt: "2026-11-20T08:00:00",
+        updatedAt: "2026-11-30T09:24:00",
+      },
+      response: { status: 200 },
+    });
+    renderScreen();
+
+    await screen.findByRole("textbox", { name: "note" });
+    expect(screen.queryByRole("button", { name: /^save$/i })).not.toBeInTheDocument();
+
+    const user = userEvent.setup();
+    await user.type(screen.getByLabelText("title"), " sourdough");
+
+    await waitFor(
+      () =>
+        expect(api.PATCH).toHaveBeenCalledWith("/notes/{id}", {
+          params: { path: { id: "n-1" } },
+          body: { title: "levain notes sourdough", content: "<p>hello</p>" },
+        }),
+      { timeout: 2000 },
+    );
+  });
+
+  it("[AC-017] the auto-saved content is present after the note is closed and reopened", async () => {
+    const detail: Record<string, unknown> = {
+      "n-1": {
+        data: {
+          id: "n-1",
+          title: "first note",
+          content: "<p>original content</p>",
+          createdAt: "2026-11-20T08:00:00",
+          updatedAt: "2026-11-30T08:00:00",
+        },
+        response: { status: 200 },
+      },
+    };
+    mockApi({
+      notes: {
+        data: [{ id: "n-1", title: "first note", updatedAt: "2026-11-30T08:00:00" }],
+        response: { status: 200 },
+      },
+      detail,
+    });
+    (api.PATCH as ReturnType<typeof vi.fn>).mockImplementation((_path: string, options: any) => {
+      // The server retains whatever was auto-saved, so closing and reopening the
+      // note fetches back the edited content.
+      detail["n-1"] = {
+        data: {
+          id: "n-1",
+          title: "first note",
+          content: options.body.content,
+          createdAt: "2026-11-20T08:00:00",
+          updatedAt: "2026-11-30T09:24:00",
+        },
+        response: { status: 200 },
+      };
+      return Promise.resolve(detail["n-1"]);
+    });
+    const { unmount } = render(
+      <MemoryRouter>
+        <Screen />
+      </MemoryRouter>,
+    );
+
+    const editor = await screen.findByRole("textbox", { name: "note" });
+    await waitFor(() => expect(editor).toHaveTextContent("original content"));
+
+    await act(async () => {
+      editor.innerHTML = "<p>content written just before closing</p>";
+      editor.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+
+    await waitFor(() => expect(api.PATCH).toHaveBeenCalled(), { timeout: 2000 });
+
+    // Close the note (unmount the screen) and reopen it (render a fresh instance).
+    unmount();
+    renderScreen();
+
+    await waitFor(() =>
+      expect(screen.getByRole("textbox", { name: "note" })).toHaveTextContent(
+        "content written just before closing",
+      ),
+    );
+  });
+
+  it("[AC-018] indicates a save is in progress, then that it has completed", async () => {
+    mockApi({
+      notes: {
+        data: [{ id: "n-1", title: "levain notes", updatedAt: "2026-11-30T08:00:00" }],
+        response: { status: 200 },
+      },
+      detail: {
+        "n-1": {
+          data: {
+            id: "n-1",
+            title: "levain notes",
+            content: "<p>hello</p>",
+            createdAt: "2026-11-20T08:00:00",
+            updatedAt: "2026-11-30T08:00:00",
+          },
+          response: { status: 200 },
+        },
+      },
+    });
+    (api.PATCH as ReturnType<typeof vi.fn>).mockResolvedValue({
+      data: {
+        id: "n-1",
+        title: "levain notes!",
+        content: "<p>hello</p>",
+        createdAt: "2026-11-20T08:00:00",
+        updatedAt: "2026-11-30T09:24:00",
+      },
+      response: { status: 200 },
+    });
+    renderScreen();
+
+    await screen.findByRole("textbox", { name: "note" });
+    const user = userEvent.setup();
+    await user.type(screen.getByLabelText("title"), "!");
+
+    expect(await screen.findByText("saving…")).toBeInTheDocument();
+
+    await waitFor(() => expect(api.PATCH).toHaveBeenCalled(), { timeout: 2000 });
+    expect(await screen.findByText("saved just now")).toBeInTheDocument();
+  });
+
   it("[AC-019] shows an error and keeps the note when deletion fails", async () => {
     mockApi({
       notes: {

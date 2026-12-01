@@ -464,3 +464,84 @@ def test_ac023_no_notes_yet_the_list_is_empty(auth_client: TestClient) -> None:
 
     assert response.status_code == 200, response.text
     assert response.json() == []
+
+
+def test_ac016_pausing_while_typing_saves_without_a_save_button(
+    auth_client: TestClient,
+) -> None:
+    """AC-016: there is no explicit save action -- sending the current title/content as
+    the user pauses is itself what persists the change."""
+    created = auth_client.post("/notes")
+    assert created.status_code == 201, created.text
+    note_id = created.json()["id"]
+
+    response = auth_client.patch(
+        f"/notes/{note_id}",
+        json={"title": "First draft", "content": "Typed so far"},
+    )
+
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["title"] == "First draft"
+    assert body["content"] == "Typed so far"
+
+
+def test_ac017_auto_saved_content_is_present_after_close_and_reopen(
+    auth_client: TestClient,
+) -> None:
+    """AC-017: once auto-saved, closing (no further request) and reopening (a fresh GET)
+    returns the same content."""
+    created = auth_client.post("/notes")
+    assert created.status_code == 201, created.text
+    note_id = created.json()["id"]
+
+    saved = auth_client.patch(
+        f"/notes/{note_id}",
+        json={"title": "Reopened later", "content": "Still here"},
+    )
+    assert saved.status_code == 200, saved.text
+
+    reopened = auth_client.get(f"/notes/{note_id}")
+
+    assert reopened.status_code == 200, reopened.text
+    assert reopened.json()["title"] == "Reopened later"
+    assert reopened.json()["content"] == "Still here"
+
+
+def test_ac018_save_response_reports_last_edited_time_and_save_state(
+    auth_client: TestClient,
+) -> None:
+    """AC-018: the response carries the save state and an updated last-edited time, so
+    the interface can show that the save is complete."""
+    created = auth_client.post("/notes")
+    assert created.status_code == 201, created.text
+    note_id = created.json()["id"]
+    original_updated_at = created.json()["updatedAt"]
+
+    response = auth_client.patch(f"/notes/{note_id}", json={"title": "In progress"})
+
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["saveState"] == "saved"
+    assert body["updatedAt"] != original_updated_at
+
+
+def test_ac018_each_auto_save_advances_the_last_edited_time(
+    auth_client: TestClient,
+) -> None:
+    """AC-018: successive auto-saves keep moving the last-edited time forward, so the
+    interface can reflect that a later save has completed."""
+    created = auth_client.post("/notes")
+    assert created.status_code == 201, created.text
+    note_id = created.json()["id"]
+
+    first = auth_client.patch(f"/notes/{note_id}", json={"content": "a"})
+    assert first.status_code == 200, first.text
+
+    second = auth_client.patch(f"/notes/{note_id}", json={"content": "ab"})
+    assert second.status_code == 200, second.text
+
+    assert datetime.fromisoformat(second.json()["updatedAt"]) >= datetime.fromisoformat(
+        first.json()["updatedAt"]
+    )
+    assert second.json()["saveState"] == "saved"
