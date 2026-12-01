@@ -464,3 +464,269 @@ def test_ac023_no_notes_yet_the_list_is_empty(auth_client: TestClient) -> None:
 
     assert response.status_code == 200, response.text
     assert response.json() == []
+
+
+def test_ac016_pausing_while_typing_saves_without_a_save_button(
+    auth_client: TestClient,
+) -> None:
+    """AC-016: there is no explicit save action -- sending the current title/content as
+    the user pauses is itself what persists the change."""
+    created = auth_client.post("/notes")
+    assert created.status_code == 201, created.text
+    note_id = created.json()["id"]
+
+    response = auth_client.patch(
+        f"/notes/{note_id}",
+        json={"title": "First draft", "content": "Typed so far"},
+    )
+
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["title"] == "First draft"
+    assert body["content"] == "Typed so far"
+
+
+def test_ac017_auto_saved_content_is_present_after_close_and_reopen(
+    auth_client: TestClient,
+) -> None:
+    """AC-017: once auto-saved, closing (no further request) and reopening (a fresh GET)
+    returns the same content."""
+    created = auth_client.post("/notes")
+    assert created.status_code == 201, created.text
+    note_id = created.json()["id"]
+
+    saved = auth_client.patch(
+        f"/notes/{note_id}",
+        json={"title": "Reopened later", "content": "Still here"},
+    )
+    assert saved.status_code == 200, saved.text
+
+    reopened = auth_client.get(f"/notes/{note_id}")
+
+    assert reopened.status_code == 200, reopened.text
+    assert reopened.json()["title"] == "Reopened later"
+    assert reopened.json()["content"] == "Still here"
+
+
+def test_ac018_save_response_reports_last_edited_time_and_save_state(
+    auth_client: TestClient,
+) -> None:
+    """AC-018: the response carries the save state and an updated last-edited time, so
+    the interface can show that the save is complete."""
+    created = auth_client.post("/notes")
+    assert created.status_code == 201, created.text
+    note_id = created.json()["id"]
+    original_updated_at = created.json()["updatedAt"]
+
+    response = auth_client.patch(f"/notes/{note_id}", json={"title": "In progress"})
+
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["saveState"] == "saved"
+    assert body["updatedAt"] != original_updated_at
+
+
+def test_ac018_each_auto_save_advances_the_last_edited_time(
+    auth_client: TestClient,
+) -> None:
+    """AC-018: successive auto-saves keep moving the last-edited time forward, so the
+    interface can reflect that a later save has completed."""
+    created = auth_client.post("/notes")
+    assert created.status_code == 201, created.text
+    note_id = created.json()["id"]
+
+    first = auth_client.patch(f"/notes/{note_id}", json={"content": "a"})
+    assert first.status_code == 200, first.text
+
+    second = auth_client.patch(f"/notes/{note_id}", json={"content": "ab"})
+    assert second.status_code == 200, second.text
+
+    assert datetime.fromisoformat(second.json()["updatedAt"]) >= datetime.fromisoformat(
+        first.json()["updatedAt"]
+    )
+    assert second.json()["saveState"] == "saved"
+
+
+def test_ac025_bold_list_and_heading_markup_is_preserved_through_save_and_reopen(
+    auth_client: TestClient,
+) -> None:
+    """AC-025: the bold, list and heading markup applied in the editor is stored and
+    returned unchanged, so reopening the note shows the same formatting."""
+    created = auth_client.post("/notes")
+    assert created.status_code == 201, created.text
+    note_id = created.json()["id"]
+
+    rich_content = (
+        "<h1>Weekly plan</h1>"
+        "<p><strong>Bold intro</strong></p>"
+        "<ul><li>First item</li><li>Second item</li></ul>"
+    )
+
+    saved = auth_client.patch(f"/notes/{note_id}", json={"content": rich_content})
+    assert saved.status_code == 200, saved.text
+    assert saved.json()["content"] == rich_content
+
+    reopened = auth_client.get(f"/notes/{note_id}")
+    assert reopened.status_code == 200, reopened.text
+    assert reopened.json()["content"] == rich_content
+
+
+def test_ac025_formatting_round_trips_through_a_fresh_session(
+    client: TestClient, db_session: Session
+) -> None:
+    """AC-025: closing and reopening a note -- even from a new signed-in session --
+    keeps the formatting as it was saved."""
+    tok = _signed_in(client, db_session)
+    headers = {"Authorization": f"Bearer {tok}"}
+    created = client.post("/notes", headers=headers)
+    assert created.status_code == 201, created.text
+    note_id = created.json()["id"]
+
+    rich_content = "<h2>Heading</h2><ol><li>Step one</li></ol><p><strong>Done</strong></p>"
+    saved = client.patch(f"/notes/{note_id}", json={"content": rich_content}, headers=headers)
+    assert saved.status_code == 200, saved.text
+
+    reopened = client.get(f"/notes/{note_id}", headers=headers)
+    assert reopened.status_code == 200, reopened.text
+    assert reopened.json()["content"] == rich_content
+
+
+def test_ac026_the_note_schemas_offer_no_attachment_field(auth_client: TestClient) -> None:
+    """AC-026: attachments are not supported, so no attachment-related field is part of
+    the note's request or response shape."""
+    created = auth_client.post("/notes")
+    assert created.status_code == 201, created.text
+    note_id = created.json()["id"]
+
+    for field in ("attachments", "attachmentUrl", "attachmentIds", "files", "images"):
+        assert field not in created.json()
+
+    response = auth_client.get(f"/notes/{note_id}")
+    assert response.status_code == 200, response.text
+    for field in ("attachments", "attachmentUrl", "attachmentIds", "files", "images"):
+        assert field not in response.json()
+
+
+def test_ac026_sending_an_attachment_field_is_ignored_not_stored(
+    auth_client: TestClient,
+) -> None:
+    """AC-026: an attempt to attach a file has nothing to take effect on -- the field is
+    simply not part of the saved note."""
+    created = auth_client.post("/notes")
+    assert created.status_code == 201, created.text
+    note_id = created.json()["id"]
+
+    response = auth_client.patch(
+        f"/notes/{note_id}",
+        json={"content": "Body text", "attachmentUrl": "https://example.com/file.png"},
+    )
+
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["content"] == "Body text"
+    assert "attachmentUrl" not in body
+    assert "attachments" not in body
+
+
+def test_ac027_search_matches_only_notes_whose_title_or_content_contain_the_keyword(
+    auth_client: TestClient, db_session: Session
+) -> None:
+    """AC-027: a search for a word lists only the signed-in user's notes whose title or
+    content contain it, leaving unrelated notes of theirs out of the results."""
+    matching_title = auth_client.post("/notes")
+    assert matching_title.status_code == 201, matching_title.text
+    matching_content = auth_client.post("/notes")
+    assert matching_content.status_code == 201, matching_content.text
+    unrelated = auth_client.post("/notes")
+    assert unrelated.status_code == 201, unrelated.text
+
+    note_title = db_session.get(Note, matching_title.json()["id"])
+    note_content = db_session.get(Note, matching_content.json()["id"])
+    note_other = db_session.get(Note, unrelated.json()["id"])
+    assert note_title is not None
+    assert note_content is not None
+    assert note_other is not None
+    note_title.title = "Garden chores"
+    note_title.content = "Weed the beds"
+    note_content.title = "Weekend plans"
+    note_content.content = "Mow the garden on Saturday"
+    note_other.title = "Budget"
+    note_other.content = "Review spending"
+    db_session.flush()
+
+    response = auth_client.get("/notes", params={"q": "garden"})
+
+    assert response.status_code == 200, response.text
+    ids = {n["id"] for n in response.json()}
+    assert note_title.id in ids
+    assert note_content.id in ids
+    assert note_other.id not in ids
+
+
+def test_ac027_search_is_scoped_to_the_signed_in_users_own_notes(
+    client: TestClient, db_session: Session
+) -> None:
+    """AC-027: a search never surfaces another user's note, even when its title or
+    content matches the keyword."""
+    tok_owner = _signed_in(client, db_session)
+    tok_other = _signed_in(client, db_session)
+
+    other_note = client.post("/notes", headers={"Authorization": f"Bearer {tok_other}"})
+    assert other_note.status_code == 201, other_note.text
+    note = db_session.get(Note, other_note.json()["id"])
+    assert note is not None
+    note.title = "Shared keyword project"
+    db_session.flush()
+
+    response = client.get(
+        "/notes", params={"q": "keyword"}, headers={"Authorization": f"Bearer {tok_owner}"}
+    )
+
+    assert response.status_code == 200, response.text
+    assert other_note.json()["id"] not in [n["id"] for n in response.json()]
+
+
+def test_ac028_no_note_matches_the_search_term_the_list_is_empty(
+    auth_client: TestClient, db_session: Session
+) -> None:
+    """AC-028: when no note matches the search term, the list comes back empty so the
+    interface can show a clear no-results message."""
+    created = auth_client.post("/notes")
+    assert created.status_code == 201, created.text
+    note = db_session.get(Note, created.json()["id"])
+    assert note is not None
+    note.title = "Recipe ideas"
+    note.content = "Try the lasagna"
+    db_session.flush()
+
+    response = auth_client.get("/notes", params={"q": "no-note-has-this-keyword"})
+
+    assert response.status_code == 200, response.text
+    assert response.json() == []
+
+
+def test_ac029_clearing_the_search_box_shows_the_full_notes_list_again(
+    auth_client: TestClient, db_session: Session
+) -> None:
+    """AC-029: once the search box is cleared, requesting the list without a keyword
+    shows every one of the signed-in user's notes again."""
+    first = auth_client.post("/notes")
+    second = auth_client.post("/notes")
+    assert first.status_code == second.status_code == 201
+
+    note_first = db_session.get(Note, first.json()["id"])
+    note_second = db_session.get(Note, second.json()["id"])
+    assert note_first is not None
+    assert note_second is not None
+    note_first.title = "Only this one matches"
+    note_second.title = "Something else entirely"
+    db_session.flush()
+
+    narrowed = auth_client.get("/notes", params={"q": "matches"})
+    assert narrowed.status_code == 200, narrowed.text
+    assert [n["id"] for n in narrowed.json()] == [note_first.id]
+
+    reset = auth_client.get("/notes", params={"q": ""})
+    assert reset.status_code == 200, reset.text
+    ids = {n["id"] for n in reset.json()}
+    assert {note_first.id, note_second.id} <= ids

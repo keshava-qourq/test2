@@ -1,4 +1,4 @@
-"""US-006: Create a note. US-004: See only my own notes.
+"""US-006: Create a note. US-004: See only my own notes. US-012: Search notes by keyword.
 
 Covers POST /notes: a signed-in user can create a new empty note ready to be filled in
 (AC-013), and once its content is saved it appears in the user's notes list, never in
@@ -7,6 +7,10 @@ another user's list (AC-014).
 Also covers GET /notes and GET /notes/{id}: a signed-in user's notes list never includes
 another user's notes (AC-009), and a direct fetch of another user's note by ID is refused
 (AC-010).
+
+Also covers GET /notes?q=: searching by keyword returns only the matching notes among the
+signed-in user's own notes (AC-027), an unmatched term returns an empty, successful result
+(AC-028), and clearing the term restores the full list (AC-029).
 """
 
 import secrets
@@ -455,3 +459,97 @@ def test_tc048_deleted_note_stays_absent_after_a_new_session(client: TestClient)
     assert listing.status_code == 200, listing.text
     titles = [note["title"] for note in listing.json()]
     assert "Old reminder" not in titles
+
+
+def _make_note(client: TestClient, title: str, content: str) -> str:
+    created = client.post("/notes")
+    assert created.status_code == 201, created.text
+    note_id = created.json()["id"]
+    patched = client.patch(f"/notes/{note_id}", json={"title": title, "content": content})
+    assert patched.status_code == 200, patched.text
+    return note_id
+
+
+def test_tc065_search_matches_title_and_content(auth_client: TestClient) -> None:
+    _make_note(auth_client, "Grocery List", "milk, eggs, bread")
+    _make_note(auth_client, "Meeting Notes", "Discuss budget for project Falcon")
+    _make_note(auth_client, "Random Note", "Nothing special here")
+
+    by_content = auth_client.get("/notes", params={"q": "budget"})
+    assert by_content.status_code == 200, by_content.text
+    titles_by_content = [note["title"] for note in by_content.json()]
+    assert titles_by_content == ["Meeting Notes"]
+
+    by_title = auth_client.get("/notes", params={"q": "Grocery"})
+    assert by_title.status_code == 200, by_title.text
+    titles_by_title = [note["title"] for note in by_title.json()]
+    assert titles_by_title == ["Grocery List"]
+
+
+def test_tc067_search_never_returns_another_users_notes(client: TestClient) -> None:
+    pw_alice = secrets.token_urlsafe(16)
+    pw_bob = secrets.token_urlsafe(16)
+
+    register_alice = client.post(
+        "/auth/register", json={"email": "alice-search@example.com", "password": pw_alice}
+    )
+    assert register_alice.status_code == 200, register_alice.text
+    tok_alice = register_alice.json()["token"]
+
+    register_bob = client.post(
+        "/auth/register", json={"email": "bob-search@example.com", "password": pw_bob}
+    )
+    assert register_bob.status_code == 200, register_bob.text
+    tok_bob = register_bob.json()["token"]
+
+    headers_bob = {"Authorization": f"Bearer {tok_bob}"}
+    headers_alice = {"Authorization": f"Bearer {tok_alice}"}
+
+    created_bob = client.post("/notes", headers=headers_bob)
+    assert created_bob.status_code == 201, created_bob.text
+    note_bob_id = created_bob.json()["id"]
+    patched_bob = client.patch(
+        f"/notes/{note_bob_id}",
+        json={"title": "Budget Report", "content": "Figures with the word budget inside"},
+        headers=headers_bob,
+    )
+    assert patched_bob.status_code == 200, patched_bob.text
+
+    created_alice = client.post("/notes", headers=headers_alice)
+    assert created_alice.status_code == 201, created_alice.text
+    note_alice_id = created_alice.json()["id"]
+    patched_alice = client.patch(
+        f"/notes/{note_alice_id}",
+        json={"title": "Grocery List", "content": "milk, eggs, bread"},
+        headers=headers_alice,
+    )
+    assert patched_alice.status_code == 200, patched_alice.text
+
+    listing = client.get("/notes", params={"q": "budget"}, headers=headers_alice)
+    assert listing.status_code == 200, listing.text
+    assert listing.json() == []
+
+
+def test_tc068_search_with_no_matches_returns_empty_list(auth_client: TestClient) -> None:
+    _make_note(auth_client, "Grocery List", "milk, eggs, bread")
+    _make_note(auth_client, "Meeting Notes", "Discuss budget for project Falcon")
+
+    listing = auth_client.get("/notes", params={"q": "zzzznotfound"})
+    assert listing.status_code == 200, listing.text
+    assert listing.json() == []
+
+
+def test_tc070_empty_search_term_returns_the_full_notes_list(auth_client: TestClient) -> None:
+    _make_note(auth_client, "Grocery List", "milk, eggs, bread")
+    _make_note(auth_client, "Meeting Notes", "Discuss budget for project Falcon")
+    _make_note(auth_client, "Random Note", "Nothing special here")
+
+    filtered = auth_client.get("/notes", params={"q": "budget"})
+    assert filtered.status_code == 200, filtered.text
+    titles_filtered = [note["title"] for note in filtered.json()]
+    assert titles_filtered == ["Meeting Notes"]
+
+    unfiltered = auth_client.get("/notes")
+    assert unfiltered.status_code == 200, unfiltered.text
+    titles_unfiltered = {note["title"] for note in unfiltered.json()}
+    assert titles_unfiltered == {"Grocery List", "Meeting Notes", "Random Note"}

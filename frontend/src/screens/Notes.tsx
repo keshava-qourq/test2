@@ -8,6 +8,7 @@ import { brand } from "@/lib/brand";
 import { useNavigate } from "@/lib/navigate";
 import { api } from "@/api/client";
 import { clearSessionToken } from "@/lib/api";
+import { FORMAT_CONTROLS, readFormatState, applyFormat, EMPTY_FORMAT_STATE } from "@/lib/richtext";
 
 const { Button, Input, Label, Badge, Empty } = UI;
 
@@ -58,7 +59,7 @@ export default function Screen() {
   const [dialog, setDialog] = React.useState(null); // null | 'delete' | 'signout'
   const [tagDraft, setTagDraft] = React.useState("");
   const [tagError, setTagError] = React.useState("");
-  const [formats, setFormats] = React.useState({ bold: false, h3: false, ul: false, ol: false });
+  const [formats, setFormats] = React.useState(EMPTY_FORMAT_STATE);
   const [pane, setPane] = React.useState("list"); // mobile only
   const [creating, setCreating] = React.useState(false);
   const [createError, setCreateError] = React.useState("");
@@ -69,6 +70,8 @@ export default function Screen() {
   const titleRef = React.useRef(null);
   const saveTimer = React.useRef(null);
   const syncTimer = React.useRef(null);
+  const searchTimer = React.useRef(null);
+  const firstSearch = React.useRef(true);
   const syncAttempts = React.useRef(0);
   const syncStateRef = React.useRef("stale");
   const focusNew = React.useRef(false);
@@ -80,6 +83,7 @@ export default function Screen() {
     return () => {
       if (saveTimer.current) clearTimeout(saveTimer.current);
       if (syncTimer.current) clearTimeout(syncTimer.current);
+      if (searchTimer.current) clearTimeout(searchTimer.current);
     };
   }, []);
 
@@ -103,11 +107,14 @@ export default function Screen() {
   // AC-011 / AC-012: the notes list always comes from the server, never a local
   // fixture, so a note created or edited on one device is what this screen shows the
   // moment this device signs in, refreshes, or reopens the app.
-  const loadNotes = React.useCallback(async () => {
+  // AC-027 / AC-029: an optional keyword is forwarded as the `q` query param, so the
+  // server returns only the notes whose title or content match it; no keyword (the
+  // search box cleared) asks for the full list again.
+  const loadNotes = React.useCallback(async (q) => {
     setNotesLoading(true);
     setNotesError("");
     try {
-      const { data } = await api.GET("/notes");
+      const { data } = await api.GET("/notes", q ? { params: { query: { q } } } : undefined);
       if (!Array.isArray(data)) {
         setNotesError("we couldn’t load your notes just now. please try again.");
         setNotes([]);
@@ -206,6 +213,25 @@ export default function Screen() {
     }
   }, [notes, selectedId, fetchNoteDetail]);
 
+  // AC-027: typing in the search box re-asks the server for notes matching that
+  // keyword, after a short pause so every keystroke does not fire its own request.
+  // AC-029: clearing the box runs the same request with no keyword, which is the
+  // server's full notes list again.
+  React.useEffect(() => {
+    if (firstSearch.current) {
+      firstSearch.current = false;
+      return;
+    }
+    if (searchTimer.current) clearTimeout(searchTimer.current);
+    const q = query.trim();
+    searchTimer.current = setTimeout(() => {
+      loadNotes(q || undefined);
+    }, 350);
+    return () => {
+      if (searchTimer.current) clearTimeout(searchTimer.current);
+    };
+  }, [query, loadNotes]);
+
   // AC-007: sign out ends the session immediately. The server call revokes the bearer
   // token; the session is cleared locally and the visitor sent back to sign in either
   // way, so a token the server could not reach stays unusable here too.
@@ -229,16 +255,12 @@ export default function Screen() {
 
   const countFor = (tagId) => notes.filter((n) => n.tags.indexOf(tagId) !== -1).length;
 
+  // The keyword search itself is run by the server (loadNotes sends it as `q`), so
+  // `notes` already holds only the matching notes; only the tag filter is applied here.
+  const isSearching = query.trim().length > 0;
+
   const visible = notes
     .filter((n) => (activeTag ? n.tags.indexOf(activeTag) !== -1 : true))
-    .filter((n) => {
-      const q = query.trim().toLowerCase();
-      if (!q) return true;
-      return (
-        n.title.toLowerCase().indexOf(q) !== -1 ||
-        (n.content_text || "").toLowerCase().indexOf(q) !== -1
-      );
-    })
     .sort((a, b) => new Date(b.last_edited_at) - new Date(a.last_edited_at));
 
   // AC-015: auto-save sends the note's title and content to the update endpoint a
@@ -274,17 +296,7 @@ export default function Screen() {
   };
 
   const refreshFormats = () => {
-    try {
-      const block = (document.queryCommandValue("formatBlock") || "").toLowerCase();
-      setFormats({
-        bold: document.queryCommandState("bold"),
-        ul: document.queryCommandState("insertUnorderedList"),
-        ol: document.queryCommandState("insertOrderedList"),
-        h3: block.indexOf("h3") !== -1,
-      });
-    } catch (e) {
-      /* selection not in editor */
-    }
+    setFormats(readFormatState());
   };
 
   const pullEditor = () => {
@@ -294,14 +306,9 @@ export default function Screen() {
     refreshFormats();
   };
 
-  const exec = (cmd, value) => {
+  const exec = (control) => {
     if (!editorRef.current) return;
-    editorRef.current.focus();
-    try {
-      document.execCommand(cmd, false, value);
-    } catch (e) {
-      /* no-op */
-    }
+    applyFormat(editorRef.current, control, formats);
     pullEditor();
   };
 
@@ -715,7 +722,7 @@ export default function Screen() {
               description={notesError}
               action={
                 <Button
-                  onClick={loadNotes}
+                  onClick={() => loadNotes(query.trim() || undefined)}
                   className={"rounded-full px-5 py-2.5 text-sm " + focusable}
                   style={{ backgroundColor: INK, color: CREAM, outlineColor: GOLD }}
                 >
@@ -723,7 +730,7 @@ export default function Screen() {
                 </Button>
               }
             />
-          ) : notes.length === 0 ? (
+          ) : notes.length === 0 && !isSearching && !activeTag ? (
             <Empty
               title="nothing written yet"
               description="your notes live only in your account — start with a shopping list, a half-thought, anything at all."
@@ -991,45 +998,28 @@ export default function Screen() {
                 className="mb-4 flex flex-wrap items-center gap-2 rounded-full px-2 py-2"
                 style={{ backgroundColor: tint(0.05) }}
               >
-                {[
-                  { key: "bold", label: "bold", on: formats.bold, run: () => exec("bold") },
-                  {
-                    key: "h3",
-                    label: "heading",
-                    on: formats.h3,
-                    run: () => exec("formatBlock", formats.h3 ? "<p>" : "<h3>"),
-                  },
-                  {
-                    key: "ul",
-                    label: "bullets",
-                    on: formats.ul,
-                    run: () => exec("insertUnorderedList"),
-                  },
-                  {
-                    key: "ol",
-                    label: "numbers",
-                    on: formats.ol,
-                    run: () => exec("insertOrderedList"),
-                  },
-                ].map((b) => (
-                  <button
-                    key={b.key}
-                    type="button"
-                    aria-pressed={b.on}
-                    onMouseDown={(e) => e.preventDefault()}
-                    onClick={b.run}
-                    className={"rounded-full px-4 py-2 text-[13px] " + focusable}
-                    style={{
-                      backgroundColor: b.on ? INK : "transparent",
-                      color: b.on ? CREAM : INK,
-                      fontWeight: b.key === "bold" ? 700 : 500,
-                      outlineColor: GOLD,
-                      boxShadow: b.on ? "inset 0 0 0 2px " + GOLD : "none",
-                    }}
-                  >
-                    {b.label}
-                  </button>
-                ))}
+                {FORMAT_CONTROLS.map((control) => {
+                  const on = formats[control.key];
+                  return (
+                    <button
+                      key={control.key}
+                      type="button"
+                      aria-pressed={on}
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={() => exec(control)}
+                      className={"rounded-full px-4 py-2 text-[13px] " + focusable}
+                      style={{
+                        backgroundColor: on ? INK : "transparent",
+                        color: on ? CREAM : INK,
+                        fontWeight: control.key === "bold" ? 700 : 500,
+                        outlineColor: GOLD,
+                        boxShadow: on ? "inset 0 0 0 2px " + GOLD : "none",
+                      }}
+                    >
+                      {control.label}
+                    </button>
+                  );
+                })}
                 <span className="ml-auto pr-3 text-[12px]" style={{ color: brand.neutralColor }}>
                   ⌘B works too
                 </span>

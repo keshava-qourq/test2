@@ -112,8 +112,9 @@ export interface paths {
         head?: never;
         /**
          * Update Note
-         * @description AC-015: auto-save updates whichever of title/content was sent, stamps the
-         *     last-edited time, and returns the saved state so the caller can confirm it.
+         * @description AC-015/AC-016/AC-017: auto-save updates whichever of title/content was sent and
+         *     stamps the last-edited time; AC-018: the response's saveState tells the caller the
+         *     save has completed, so the interface can show it.
          */
         patch: operations["update_note_notes__id__patch"];
         trace?: never;
@@ -205,6 +206,37 @@ export interface components {
              * Format: date-time
              */
             updatedAt: string;
+        };
+        /**
+         * NoteSaveResponse
+         * @description AC-016/AC-017/AC-018: what PATCH /notes/{id} (auto-save) returns -- the saved
+         *     title/content and last-edited time, plus the save state so the interface can show
+         *     that the save has completed.
+         */
+        NoteSaveResponse: {
+            /** Id */
+            id: string;
+            /** Title */
+            title: string;
+            /** Content */
+            content: string;
+            /**
+             * Createdat
+             * Format: date-time
+             */
+            createdAt: string;
+            /**
+             * Updatedat
+             * Format: date-time
+             */
+            updatedAt: string;
+            /**
+             * Savestate
+             * @default saved
+             * @constant
+             * @enum {string}
+             */
+            saveState: "saved";
         };
         /**
          * NoteUpdateRequest
@@ -511,7 +543,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["NoteResponse"];
+                    "application/json": components["schemas"]["NoteSaveResponse"];
                 };
             };
             /** @description Note not found. */

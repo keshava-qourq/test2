@@ -759,6 +759,328 @@ describe("Notes screen", () => {
     expect(screen.getByRole("button", { name: "write your first note" })).toBeInTheDocument();
   });
 
+  it("[AC-016] saves changes automatically while typing, with no save button to press", async () => {
+    mockApi({
+      notes: {
+        data: [{ id: "n-1", title: "levain notes", updatedAt: "2026-11-30T08:00:00" }],
+        response: { status: 200 },
+      },
+      detail: {
+        "n-1": {
+          data: {
+            id: "n-1",
+            title: "levain notes",
+            content: "<p>hello</p>",
+            createdAt: "2026-11-20T08:00:00",
+            updatedAt: "2026-11-30T08:00:00",
+          },
+          response: { status: 200 },
+        },
+      },
+    });
+    (api.PATCH as ReturnType<typeof vi.fn>).mockResolvedValue({
+      data: {
+        id: "n-1",
+        title: "levain sourdough",
+        content: "<p>hello</p>",
+        createdAt: "2026-11-20T08:00:00",
+        updatedAt: "2026-11-30T09:24:00",
+      },
+      response: { status: 200 },
+    });
+    renderScreen();
+
+    await screen.findByRole("textbox", { name: "note" });
+    expect(screen.queryByRole("button", { name: /^save$/i })).not.toBeInTheDocument();
+
+    const user = userEvent.setup();
+    await user.type(screen.getByLabelText("title"), " sourdough");
+
+    await waitFor(
+      () =>
+        expect(api.PATCH).toHaveBeenCalledWith("/notes/{id}", {
+          params: { path: { id: "n-1" } },
+          body: { title: "levain notes sourdough", content: "<p>hello</p>" },
+        }),
+      { timeout: 2000 },
+    );
+  });
+
+  it("[AC-017] the auto-saved content is present after the note is closed and reopened", async () => {
+    const detail: Record<string, unknown> = {
+      "n-1": {
+        data: {
+          id: "n-1",
+          title: "first note",
+          content: "<p>original content</p>",
+          createdAt: "2026-11-20T08:00:00",
+          updatedAt: "2026-11-30T08:00:00",
+        },
+        response: { status: 200 },
+      },
+    };
+    mockApi({
+      notes: {
+        data: [{ id: "n-1", title: "first note", updatedAt: "2026-11-30T08:00:00" }],
+        response: { status: 200 },
+      },
+      detail,
+    });
+    (api.PATCH as ReturnType<typeof vi.fn>).mockImplementation((_path: string, options: any) => {
+      // The server retains whatever was auto-saved, so closing and reopening the
+      // note fetches back the edited content.
+      detail["n-1"] = {
+        data: {
+          id: "n-1",
+          title: "first note",
+          content: options.body.content,
+          createdAt: "2026-11-20T08:00:00",
+          updatedAt: "2026-11-30T09:24:00",
+        },
+        response: { status: 200 },
+      };
+      return Promise.resolve(detail["n-1"]);
+    });
+    const { unmount } = render(
+      <MemoryRouter>
+        <Screen />
+      </MemoryRouter>,
+    );
+
+    const editor = await screen.findByRole("textbox", { name: "note" });
+    await waitFor(() => expect(editor).toHaveTextContent("original content"));
+
+    await act(async () => {
+      editor.innerHTML = "<p>content written just before closing</p>";
+      editor.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+
+    await waitFor(() => expect(api.PATCH).toHaveBeenCalled(), { timeout: 2000 });
+
+    // Close the note (unmount the screen) and reopen it (render a fresh instance).
+    unmount();
+    renderScreen();
+
+    await waitFor(() =>
+      expect(screen.getByRole("textbox", { name: "note" })).toHaveTextContent(
+        "content written just before closing",
+      ),
+    );
+  });
+
+  it("[AC-018] indicates a save is in progress, then that it has completed", async () => {
+    mockApi({
+      notes: {
+        data: [{ id: "n-1", title: "levain notes", updatedAt: "2026-11-30T08:00:00" }],
+        response: { status: 200 },
+      },
+      detail: {
+        "n-1": {
+          data: {
+            id: "n-1",
+            title: "levain notes",
+            content: "<p>hello</p>",
+            createdAt: "2026-11-20T08:00:00",
+            updatedAt: "2026-11-30T08:00:00",
+          },
+          response: { status: 200 },
+        },
+      },
+    });
+    (api.PATCH as ReturnType<typeof vi.fn>).mockResolvedValue({
+      data: {
+        id: "n-1",
+        title: "levain notes!",
+        content: "<p>hello</p>",
+        createdAt: "2026-11-20T08:00:00",
+        updatedAt: "2026-11-30T09:24:00",
+      },
+      response: { status: 200 },
+    });
+    renderScreen();
+
+    await screen.findByRole("textbox", { name: "note" });
+    const user = userEvent.setup();
+    await user.type(screen.getByLabelText("title"), "!");
+
+    expect(await screen.findByText("saving…")).toBeInTheDocument();
+
+    await waitFor(() => expect(api.PATCH).toHaveBeenCalled(), { timeout: 2000 });
+    expect(await screen.findByText("saved just now")).toBeInTheDocument();
+  });
+
+  it("[AC-024] applying bold, a heading or a list to selected text shows the formatting in the editor", async () => {
+    mockApi({
+      notes: {
+        data: [{ id: "n-1", title: "levain notes", updatedAt: "2026-11-30T08:00:00" }],
+        response: { status: 200 },
+      },
+      detail: {
+        "n-1": {
+          data: {
+            id: "n-1",
+            title: "levain notes",
+            content: "<p>hello</p>",
+            createdAt: "2026-11-20T08:00:00",
+            updatedAt: "2026-11-30T08:00:00",
+          },
+          response: { status: 200 },
+        },
+      },
+    });
+    (api.PATCH as ReturnType<typeof vi.fn>).mockResolvedValue({
+      data: {
+        id: "n-1",
+        title: "levain notes",
+        content: "<p>hello</p>",
+        createdAt: "2026-11-20T08:00:00",
+        updatedAt: "2026-11-30T09:24:00",
+      },
+      response: { status: 200 },
+    });
+
+    // jsdom does not implement these rich-text commands; stand in for the browser's
+    // own selection-formatting behaviour so the toolbar's toggled state can be read
+    // back the same way the component reads it.
+    const toggled = { bold: false, ul: false, ol: false, h3: false };
+    const execCommand = vi.fn((cmd: string, _ui: boolean, value?: string) => {
+      if (cmd === "bold") toggled.bold = !toggled.bold;
+      if (cmd === "insertUnorderedList") toggled.ul = !toggled.ul;
+      if (cmd === "insertOrderedList") toggled.ol = !toggled.ol;
+      if (cmd === "formatBlock") toggled.h3 = value === "<h3>";
+      return true;
+    });
+    document.execCommand = execCommand;
+    document.queryCommandState = vi.fn(
+      (cmd: string) =>
+        (cmd === "bold" && toggled.bold) ||
+        (cmd === "insertUnorderedList" && toggled.ul) ||
+        (cmd === "insertOrderedList" && toggled.ol),
+    );
+    document.queryCommandValue = vi.fn(() => (toggled.h3 ? "H3" : "P"));
+
+    renderScreen();
+    await screen.findByRole("textbox", { name: "note" });
+
+    const toolbar = screen.getByRole("toolbar", { name: "text formatting" });
+    const user = userEvent.setup();
+
+    await user.click(within(toolbar).getByRole("button", { name: "bold" }));
+    expect(execCommand).toHaveBeenCalledWith("bold", false, undefined);
+    expect(within(toolbar).getByRole("button", { name: "bold" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+
+    await user.click(within(toolbar).getByRole("button", { name: "heading" }));
+    expect(execCommand).toHaveBeenCalledWith("formatBlock", false, "<h3>");
+    expect(within(toolbar).getByRole("button", { name: "heading" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+
+    await user.click(within(toolbar).getByRole("button", { name: "bullets" }));
+    expect(execCommand).toHaveBeenCalledWith("insertUnorderedList", false, undefined);
+    expect(within(toolbar).getByRole("button", { name: "bullets" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+  });
+
+  it("[AC-026] offers no image or attachment option alongside the formatting controls", async () => {
+    mockApi({
+      notes: {
+        data: [{ id: "n-1", title: "levain notes", updatedAt: "2026-11-30T08:00:00" }],
+        response: { status: 200 },
+      },
+      detail: {
+        "n-1": {
+          data: {
+            id: "n-1",
+            title: "levain notes",
+            content: "<p>hello</p>",
+            createdAt: "2026-11-20T08:00:00",
+            updatedAt: "2026-11-30T08:00:00",
+          },
+          response: { status: 200 },
+        },
+      },
+    });
+    renderScreen();
+    await screen.findByRole("textbox", { name: "note" });
+
+    const toolbar = screen.getByRole("toolbar", { name: "text formatting" });
+    expect(
+      within(toolbar).queryByRole("button", { name: /image|attach|file/i }),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/image|attachment|file/i)).not.toBeInTheDocument();
+    expect(document.querySelector('input[type="file"]')).not.toBeInTheDocument();
+  });
+
+  it("[AC-025] bold, list and heading formatting is preserved after the note is saved, closed and reopened", async () => {
+    const detail: Record<string, unknown> = {
+      "n-1": {
+        data: {
+          id: "n-1",
+          title: "first note",
+          content: "<p>plain content</p>",
+          createdAt: "2026-11-20T08:00:00",
+          updatedAt: "2026-11-30T08:00:00",
+        },
+        response: { status: 200 },
+      },
+    };
+    mockApi({
+      notes: {
+        data: [{ id: "n-1", title: "first note", updatedAt: "2026-11-30T08:00:00" }],
+        response: { status: 200 },
+      },
+      detail,
+    });
+    (api.PATCH as ReturnType<typeof vi.fn>).mockImplementation((_path: string, options: any) => {
+      // The server retains exactly the HTML it was sent, so saved bold/list/heading
+      // markup is what comes back when the note is fetched again.
+      detail["n-1"] = {
+        data: {
+          id: "n-1",
+          title: "first note",
+          content: options.body.content,
+          createdAt: "2026-11-20T08:00:00",
+          updatedAt: "2026-11-30T09:24:00",
+        },
+        response: { status: 200 },
+      };
+      return Promise.resolve(detail["n-1"]);
+    });
+    const { unmount } = render(
+      <MemoryRouter>
+        <Screen />
+      </MemoryRouter>,
+    );
+
+    const editor = await screen.findByRole("textbox", { name: "note" });
+    await waitFor(() => expect(editor).toHaveTextContent("plain content"));
+
+    const formattedHtml =
+      "<h3>a heading</h3><p><strong>bold text</strong></p><ul><li>a list item</li></ul>";
+    await act(async () => {
+      editor.innerHTML = formattedHtml;
+      editor.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+
+    await waitFor(() => expect(api.PATCH).toHaveBeenCalled(), { timeout: 2000 });
+
+    unmount();
+    renderScreen();
+
+    const reopened = await screen.findByRole("textbox", { name: "note" });
+    await waitFor(() => {
+      expect(reopened.querySelector("h3")).toHaveTextContent("a heading");
+      expect(reopened.querySelector("strong")).toHaveTextContent("bold text");
+      expect(reopened.querySelector("ul li")).toHaveTextContent("a list item");
+    });
+  });
+
   it("[AC-019] shows an error and keeps the note when deletion fails", async () => {
     mockApi({
       notes: {
@@ -798,5 +1120,136 @@ describe("Notes screen", () => {
     ).toBeInTheDocument();
     const list = screen.getByRole("list");
     expect(within(list).getByText("first note")).toBeInTheDocument();
+  });
+
+  it("[AC-027] entering a word in the search box asks the server for notes matching it and lists only those", async () => {
+    const fullList = [
+      { id: "n-1", title: "levain notes", updatedAt: "2026-11-30T08:00:00" },
+      { id: "n-2", title: "landlord letter", updatedAt: "2026-11-29T08:00:00" },
+    ];
+    const matching = [{ id: "n-1", title: "levain notes", updatedAt: "2026-11-30T08:00:00" }];
+    (api.GET as ReturnType<typeof vi.fn>).mockImplementation((path: string, options?: any) => {
+      if (path === "/auth/me")
+        return Promise.resolve({ data: CURRENT_USER, response: { status: 200 } });
+      if (path === "/notes") {
+        const q = options?.params?.query?.q;
+        if (q === "levain") return Promise.resolve({ data: matching, response: { status: 200 } });
+        return Promise.resolve({ data: fullList, response: { status: 200 } });
+      }
+      if (path === "/notes/{id}")
+        return Promise.resolve({
+          data: {
+            id: options?.params?.path?.id,
+            title: "levain notes",
+            content: "<p>hello</p>",
+            createdAt: "2026-11-20T08:00:00",
+            updatedAt: "2026-11-30T08:00:00",
+          },
+          response: { status: 200 },
+        });
+      return Promise.resolve({ data: undefined });
+    });
+    renderScreen();
+
+    const list = await screen.findByRole("list");
+    expect(within(list).getByText("landlord letter")).toBeInTheDocument();
+
+    const user = userEvent.setup();
+    await user.type(screen.getByLabelText("search your notes"), "levain");
+
+    await waitFor(
+      () =>
+        expect(api.GET).toHaveBeenCalledWith(
+          "/notes",
+          expect.objectContaining({ params: { query: { q: "levain" } } }),
+        ),
+      { timeout: 2000 },
+    );
+
+    await waitFor(() => {
+      const refreshedList = screen.getByRole("list");
+      expect(within(refreshedList).getByText("levain notes")).toBeInTheDocument();
+      expect(within(refreshedList).queryByText("landlord letter")).not.toBeInTheDocument();
+    });
+  });
+
+  it("[AC-028] shows a clear no-results message when no note matches the search term", async () => {
+    (api.GET as ReturnType<typeof vi.fn>).mockImplementation((path: string, options?: any) => {
+      if (path === "/auth/me")
+        return Promise.resolve({ data: CURRENT_USER, response: { status: 200 } });
+      if (path === "/notes") {
+        const q = options?.params?.query?.q;
+        if (q === "parsnips") return Promise.resolve({ data: [], response: { status: 200 } });
+        return Promise.resolve({
+          data: [{ id: "n-1", title: "levain notes", updatedAt: "2026-11-30T08:00:00" }],
+          response: { status: 200 },
+        });
+      }
+      return Promise.resolve({ data: undefined });
+    });
+    renderScreen();
+
+    await screen.findByRole("list");
+
+    const user = userEvent.setup();
+    await user.type(screen.getByLabelText("search your notes"), "parsnips");
+
+    expect(await screen.findByText("nothing matches that yet")).toBeInTheDocument();
+  });
+
+  it("[AC-029] clearing the search box shows the full notes list again", async () => {
+    const fullList = [
+      { id: "n-1", title: "levain notes", updatedAt: "2026-11-30T08:00:00" },
+      { id: "n-2", title: "landlord letter", updatedAt: "2026-11-29T08:00:00" },
+    ];
+    (api.GET as ReturnType<typeof vi.fn>).mockImplementation((path: string, options?: any) => {
+      if (path === "/auth/me")
+        return Promise.resolve({ data: CURRENT_USER, response: { status: 200 } });
+      if (path === "/notes") {
+        const q = options?.params?.query?.q;
+        if (q === "levain")
+          return Promise.resolve({
+            data: [{ id: "n-1", title: "levain notes", updatedAt: "2026-11-30T08:00:00" }],
+            response: { status: 200 },
+          });
+        return Promise.resolve({ data: fullList, response: { status: 200 } });
+      }
+      if (path === "/notes/{id}")
+        return Promise.resolve({
+          data: {
+            id: options?.params?.path?.id,
+            title: "levain notes",
+            content: "<p>hello</p>",
+            createdAt: "2026-11-20T08:00:00",
+            updatedAt: "2026-11-30T08:00:00",
+          },
+          response: { status: 200 },
+        });
+      return Promise.resolve({ data: undefined });
+    });
+    renderScreen();
+
+    const list = await screen.findByRole("list");
+    expect(within(list).getByText("landlord letter")).toBeInTheDocument();
+
+    const user = userEvent.setup();
+    const searchBox = screen.getByLabelText("search your notes");
+    await user.type(searchBox, "levain");
+
+    await waitFor(() => {
+      const filtered = screen.getByRole("list");
+      expect(within(filtered).queryByText("landlord letter")).not.toBeInTheDocument();
+    });
+
+    await user.clear(searchBox);
+
+    await waitFor(
+      () => {
+        const restored = screen.getByRole("list");
+        expect(within(restored).getByText("levain notes")).toBeInTheDocument();
+        expect(within(restored).getByText("landlord letter")).toBeInTheDocument();
+      },
+      { timeout: 2000 },
+    );
   });
 });

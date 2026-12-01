@@ -24,7 +24,7 @@ from app.auth import current_user
 from app.database import get_db
 from app.errors import NOTE_NOT_FOUND
 from app.models import Note, User
-from app.schemas import NoteListItem, NoteResponse, NoteUpdateRequest
+from app.schemas import NoteListItem, NoteResponse, NoteSaveResponse, NoteUpdateRequest
 
 router = APIRouter(prefix="/notes", tags=["Notes"])
 
@@ -129,7 +129,7 @@ def delete_note(
 
 @router.patch(
     "/{id}",
-    response_model=NoteResponse,
+    response_model=NoteSaveResponse,
     responses={status.HTTP_404_NOT_FOUND: NOTE_NOT_FOUND.response()},
 )
 def update_note(
@@ -137,9 +137,10 @@ def update_note(
     body: NoteUpdateRequest,
     user: Annotated[User, Depends(current_user)],
     session: Annotated[Session, Depends(get_db)],
-) -> NoteResponse:
-    """AC-015: auto-save updates whichever of title/content was sent, stamps the
-    last-edited time, and returns the saved state so the caller can confirm it."""
+) -> NoteSaveResponse:
+    """AC-015/AC-016/AC-017: auto-save updates whichever of title/content was sent and
+    stamps the last-edited time; AC-018: the response's saveState tells the caller the
+    save has completed, so the interface can show it."""
     # AC-015 / NFR-005: a note owned by someone else is answered exactly like a note
     # that does not exist, matching GET /notes/{id}.
     note = session.scalars(select(Note).where(Note.id == id, Note.user_id == str(user.id))).first()
@@ -153,10 +154,11 @@ def update_note(
     note.updated_at = datetime.now(UTC)
     session.commit()
 
-    return NoteResponse(
+    return NoteSaveResponse(
         id=note.id,
         title=note.title,
         content=note.content,
         created_at=note.created_at,
         updated_at=note.updated_at,
+        save_state="saved",
     )
