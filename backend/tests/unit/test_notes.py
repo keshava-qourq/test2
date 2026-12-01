@@ -417,3 +417,50 @@ def test_ac019_deleting_a_note_that_does_not_exist_is_also_not_found(
     response = auth_client.delete(f"/notes/{uuid4()}")
 
     assert response.status_code == 404, response.text
+
+
+def test_ac021_each_note_in_the_list_shows_its_title_and_last_edited_time(
+    auth_client: TestClient, db_session: Session
+) -> None:
+    created = auth_client.post("/notes")
+    assert created.status_code == 201, created.text
+    note_id = created.json()["id"]
+
+    note = db_session.get(Note, note_id)
+    assert note is not None
+    note.title = "Weekend plans"
+    db_session.flush()
+
+    response = auth_client.get("/notes")
+
+    assert response.status_code == 200, response.text
+    item = next(n for n in response.json() if n["id"] == note_id)
+    assert item["title"] == "Weekend plans"
+    assert item["updatedAt"]
+    assert "content" not in item
+
+
+def test_ac022_editing_a_note_updates_its_last_edited_time_in_the_list(
+    auth_client: TestClient,
+) -> None:
+    created = auth_client.post("/notes")
+    assert created.status_code == 201, created.text
+    note_id = created.json()["id"]
+
+    before = next(n for n in auth_client.get("/notes").json() if n["id"] == note_id)
+
+    edited = auth_client.patch(f"/notes/{note_id}", json={"title": "Updated title"})
+    assert edited.status_code == 200, edited.text
+
+    after = next(n for n in auth_client.get("/notes").json() if n["id"] == note_id)
+
+    assert after["title"] == "Updated title"
+    assert after["updatedAt"] != before["updatedAt"]
+    assert datetime.fromisoformat(after["updatedAt"]) > datetime.fromisoformat(before["updatedAt"])
+
+
+def test_ac023_no_notes_yet_the_list_is_empty(auth_client: TestClient) -> None:
+    response = auth_client.get("/notes")
+
+    assert response.status_code == 200, response.text
+    assert response.json() == []

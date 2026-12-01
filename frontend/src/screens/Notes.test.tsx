@@ -663,6 +663,102 @@ describe("Notes screen", () => {
     expect(within(list).getByText("second note")).toBeInTheDocument();
   });
 
+  it("[AC-021] shows each note's title and its last-edited time in the list", async () => {
+    mockApi({
+      notes: {
+        data: [
+          { id: "n-1", title: "levain notes", updatedAt: "2026-11-30T08:00:00" },
+          { id: "n-2", title: "landlord letter", updatedAt: "2026-11-29T20:00:00" },
+        ],
+        response: { status: 200 },
+      },
+      detail: {
+        "n-1": {
+          data: {
+            id: "n-1",
+            title: "levain notes",
+            content: "<p>hello</p>",
+            createdAt: "2026-11-20T08:00:00",
+            updatedAt: "2026-11-30T08:00:00",
+          },
+          response: { status: 200 },
+        },
+      },
+    });
+    renderScreen();
+
+    const list = await screen.findByRole("list");
+    const firstRow = within(list).getByText("levain notes").closest("button");
+    expect(firstRow).not.toBeNull();
+    expect(within(firstRow as HTMLElement).getByText("1 hr ago")).toBeInTheDocument();
+
+    const secondRow = within(list).getByText("landlord letter").closest("button");
+    expect(secondRow).not.toBeNull();
+    expect(within(secondRow as HTMLElement).getByText("13 hrs ago")).toBeInTheDocument();
+  });
+
+  it("[AC-022] the notes list shows the newer last-edited time once an edit is saved", async () => {
+    mockApi({
+      notes: {
+        data: [{ id: "n-1", title: "levain notes", updatedAt: "2026-11-20T08:00:00" }],
+        response: { status: 200 },
+      },
+      detail: {
+        "n-1": {
+          data: {
+            id: "n-1",
+            title: "levain notes",
+            content: "<p>hello</p>",
+            createdAt: "2026-11-20T08:00:00",
+            updatedAt: "2026-11-20T08:00:00",
+          },
+          response: { status: 200 },
+        },
+      },
+    });
+    (api.PATCH as ReturnType<typeof vi.fn>).mockResolvedValue({
+      data: {
+        id: "n-1",
+        title: "levain notes",
+        content: "<p>hello</p>",
+        createdAt: "2026-11-20T08:00:00",
+        updatedAt: "2026-11-30T09:24:00",
+      },
+      response: { status: 200 },
+    });
+    renderScreen();
+
+    await screen.findByRole("textbox", { name: "note" });
+    const list = screen.getByRole("list");
+    const rowBefore = within(list).getByText("levain notes").closest("button") as HTMLElement;
+    expect(within(rowBefore).getByText("20 nov")).toBeInTheDocument();
+
+    const user = userEvent.setup();
+    await user.type(screen.getByLabelText("title"), "!");
+
+    await waitFor(() => expect(api.PATCH).toHaveBeenCalled(), { timeout: 2000 });
+
+    await waitFor(() => {
+      const row = within(screen.getByRole("list"))
+        .getByText("levain notes!")
+        .closest("button") as HTMLElement;
+      expect(within(row).getByText("just now")).toBeInTheDocument();
+    });
+  });
+
+  it("[AC-023] shows an empty-state invitation to create the first note when there are none", async () => {
+    mockApi({ notes: { data: [], response: { status: 200 } } });
+    renderScreen();
+
+    expect(await screen.findByText("nothing written yet")).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "your notes live only in your account — start with a shopping list, a half-thought, anything at all.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "write your first note" })).toBeInTheDocument();
+  });
+
   it("[AC-019] shows an error and keeps the note when deletion fails", async () => {
     mockApi({
       notes: {

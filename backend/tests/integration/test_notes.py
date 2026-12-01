@@ -333,6 +333,95 @@ def test_tc047_deleting_an_already_deleted_note_is_rejected(auth_client: TestCli
     assert second_delete.status_code == 404, second_delete.text
 
 
+def test_tc054_notes_list_returns_title_and_last_edited_time_for_each_note(
+    client: TestClient,
+) -> None:
+    pw = secrets.token_urlsafe(16)
+
+    registered = client.post("/auth/register", json={"email": "dana@example.com", "password": pw})
+    assert registered.status_code == 200, registered.text
+    tok = registered.json()["token"]
+    headers = {"Authorization": f"Bearer {tok}"}
+
+    created1 = client.post("/notes", headers=headers)
+    assert created1.status_code == 201, created1.text
+    id1 = created1.json()["id"]
+
+    patched1 = client.patch(
+        f"/notes/{id1}",
+        json={"title": "Grocery List", "content": "Milk, eggs"},
+        headers=headers,
+    )
+    assert patched1.status_code == 200, patched1.text
+    updated_at1 = patched1.json()["updatedAt"]
+
+    created2 = client.post("/notes", headers=headers)
+    assert created2.status_code == 201, created2.text
+    id2 = created2.json()["id"]
+
+    patched2 = client.patch(
+        f"/notes/{id2}",
+        json={"title": "Meeting Notes", "content": "Discuss budget"},
+        headers=headers,
+    )
+    assert patched2.status_code == 200, patched2.text
+    updated_at2 = patched2.json()["updatedAt"]
+
+    listing = client.get("/notes", headers=headers)
+    assert listing.status_code == 200, listing.text
+    by_id = {note["id"]: note for note in listing.json()}
+
+    assert by_id[id1]["title"] == "Grocery List"
+    assert by_id[id1]["updatedAt"] == updated_at1
+    assert by_id[id2]["title"] == "Meeting Notes"
+    assert by_id[id2]["updatedAt"] == updated_at2
+
+
+def test_tc056_last_edited_time_updates_after_editing_a_note(client: TestClient) -> None:
+    pw = secrets.token_urlsafe(16)
+
+    registered = client.post("/auth/register", json={"email": "frank@example.com", "password": pw})
+    assert registered.status_code == 200, registered.text
+    tok = registered.json()["token"]
+    headers = {"Authorization": f"Bearer {tok}"}
+
+    created = client.post("/notes", headers=headers)
+    assert created.status_code == 201, created.text
+    note_id = created.json()["id"]
+
+    first_listing = client.get("/notes", headers=headers)
+    assert first_listing.status_code == 200, first_listing.text
+    first_item = next(n for n in first_listing.json() if n["id"] == note_id)
+    t1 = first_item["updatedAt"]
+
+    patched = client.patch(
+        f"/notes/{note_id}",
+        json={"title": "Updated Title", "content": "New content"},
+        headers=headers,
+    )
+    assert patched.status_code == 200, patched.text
+    patched_updated_at = patched.json()["updatedAt"]
+    assert patched_updated_at > t1
+
+    second_listing = client.get("/notes", headers=headers)
+    assert second_listing.status_code == 200, second_listing.text
+    second_item = next(n for n in second_listing.json() if n["id"] == note_id)
+    assert second_item["updatedAt"] == patched_updated_at
+    assert second_item["updatedAt"] > t1
+
+
+def test_tc058_notes_list_is_empty_for_a_new_user_with_no_notes(client: TestClient) -> None:
+    pw = secrets.token_urlsafe(16)
+
+    registered = client.post("/auth/register", json={"email": "henry@example.com", "password": pw})
+    assert registered.status_code == 200, registered.text
+    tok = registered.json()["token"]
+
+    listing = client.get("/notes", headers={"Authorization": f"Bearer {tok}"})
+    assert listing.status_code == 200, listing.text
+    assert listing.json() == []
+
+
 def test_tc048_deleted_note_stays_absent_after_a_new_session(client: TestClient) -> None:
     email = "jane@example.com"
     pw = secrets.token_urlsafe(16)
