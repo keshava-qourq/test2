@@ -1532,4 +1532,110 @@ describe("Notes screen", () => {
       await screen.findByText("we couldn’t remove that tag just now. please try again."),
     ).toBeInTheDocument();
   });
+
+  it("[AC-034] lays out the notes list and the editor side by side for a wide screen", async () => {
+    mockApi({
+      notes: {
+        data: [{ id: "n-1", title: "levain notes", updatedAt: "2026-11-30T08:00:00" }],
+        response: { status: 200 },
+      },
+      detail: {
+        "n-1": {
+          data: {
+            id: "n-1",
+            title: "levain notes",
+            content: "<p>hello</p>",
+            createdAt: "2026-11-20T08:00:00",
+            updatedAt: "2026-11-30T08:00:00",
+          },
+          response: { status: 200 },
+        },
+      },
+    });
+    renderScreen();
+
+    await screen.findByRole("textbox", { name: "note" });
+
+    const listPanel = screen.getByRole("heading", { name: "your library" }).closest("section");
+    const editorPanel = screen.getByRole("textbox", { name: "note" }).closest("section");
+    const body = listPanel!.parentElement;
+    expect(listPanel).not.toBeNull();
+    expect(editorPanel).not.toBeNull();
+
+    // The two panels sit in a grid that only splits into side-by-side columns from the
+    // `lg` breakpoint up, which is what lays the library and the editor out for a wide
+    // screen.
+    expect(body!.className).toContain("lg:grid-cols-");
+
+    // Before any mobile-only pane is chosen, the library panel renders unconditionally
+    // (`block`, no `hidden`) while the editor panel is the one marked `hidden lg:block`
+    // -- so at the desktop breakpoint both the library and the editor are visible
+    // together, never just one of them.
+    expect(listPanel!.className.startsWith("block")).toBe(true);
+    expect(editorPanel!.className).toContain("hidden lg:block");
+
+    // Every core action is reachable without any mobile-only toggle: search, create,
+    // and the open note's editing tools are all present at once.
+    expect(screen.getByLabelText("search your notes")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "write a new note" })).toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: "title" })).toBeInTheDocument();
+    expect(screen.getByRole("toolbar", { name: "text formatting" })).toBeInTheDocument();
+  });
+
+  it("[AC-035] on a narrow screen, opening a note switches to the editor and back again, keeping core actions reachable", async () => {
+    mockApi({
+      notes: {
+        data: [{ id: "n-1", title: "levain notes", updatedAt: "2026-11-30T08:00:00" }],
+        response: { status: 200 },
+      },
+      detail: {
+        "n-1": {
+          data: {
+            id: "n-1",
+            title: "levain notes",
+            content: "<p>hello</p>",
+            createdAt: "2026-11-20T08:00:00",
+            updatedAt: "2026-11-30T08:00:00",
+          },
+          response: { status: 200 },
+        },
+      },
+    });
+    renderScreen();
+
+    await screen.findByRole("textbox", { name: "note" });
+    const user = userEvent.setup();
+
+    const listPanel = screen.getByRole("heading", { name: "your library" }).closest("section");
+    const editorPanel = screen.getByRole("textbox", { name: "note" }).closest("section");
+
+    // Opening the note from the library explicitly switches the narrow-screen pane to
+    // the editor.
+    await user.click(screen.getByRole("button", { name: /levain notes/ }));
+
+    // Opening the note moved the narrow-screen view onto the editor pane: the list
+    // panel is now the one marked `hidden` below the desktop breakpoint, while the
+    // editor is `block` and fully usable (title, toolbar, delete, the "all notes" way
+    // back are all present).
+    await waitFor(() => expect(editorPanel!.className.startsWith("block")).toBe(true));
+    expect(listPanel!.className).toContain("hidden lg:block");
+    expect(screen.getByRole("textbox", { name: "title" })).toBeInTheDocument();
+    expect(screen.getByRole("toolbar", { name: "text formatting" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "delete" })).toBeInTheDocument();
+
+    const backButton = screen.getByRole("button", { name: "all notes" });
+    expect(backButton).toBeInTheDocument();
+    await user.click(backButton);
+
+    // Going back restores the list pane as the visible one and hides the editor pane
+    // below the desktop breakpoint, while every core list action (create, search, open
+    // a note) is still reachable.
+    await waitFor(() => {
+      expect(listPanel!.className.startsWith("block")).toBe(true);
+    });
+    expect(editorPanel!.className).toContain("hidden");
+    expect(screen.getByRole("button", { name: "write a new note" })).toBeInTheDocument();
+    expect(screen.getByLabelText("search your notes")).toBeInTheDocument();
+    expect(within(listPanel as HTMLElement).getByText("levain notes")).toBeInTheDocument();
+  });
 });
