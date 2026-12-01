@@ -11,7 +11,7 @@ import Screen from "./Notes";
 // (src/api/client.ts), so the client is mocked here rather than global fetch:
 // see src/test-setup.ts for why a raw fetch stub answers every unit test with 503.
 vi.mock("@/api/client", () => ({
-  api: { GET: vi.fn(), POST: vi.fn(), PATCH: vi.fn() },
+  api: { GET: vi.fn(), POST: vi.fn(), PATCH: vi.fn(), DELETE: vi.fn() },
 }));
 
 const mockNavigate = vi.fn();
@@ -553,5 +553,154 @@ describe("Notes screen", () => {
     expect(
       await screen.findByText("saved on this device", {}, { timeout: 5000 }),
     ).toBeInTheDocument();
+  });
+
+  it("[AC-019] deleting a note and confirming removes it from the notes list", async () => {
+    mockApi({
+      notes: {
+        data: [
+          { id: "n-1", title: "first note", updatedAt: "2026-11-30T08:00:00" },
+          { id: "n-2", title: "second note", updatedAt: "2026-11-29T08:00:00" },
+        ],
+        response: { status: 200 },
+      },
+      detail: {
+        "n-1": {
+          data: {
+            id: "n-1",
+            title: "first note",
+            content: "<p>first content</p>",
+            createdAt: "2026-11-20T08:00:00",
+            updatedAt: "2026-11-30T08:00:00",
+          },
+          response: { status: 200 },
+        },
+        "n-2": {
+          data: {
+            id: "n-2",
+            title: "second note",
+            content: "<p>second content</p>",
+            createdAt: "2026-11-18T08:00:00",
+            updatedAt: "2026-11-29T08:00:00",
+          },
+          response: { status: 200 },
+        },
+      },
+    });
+    (api.DELETE as ReturnType<typeof vi.fn>).mockResolvedValueOnce({ data: undefined });
+    renderScreen();
+
+    await waitFor(() =>
+      expect(screen.getByRole("textbox", { name: "note" })).toHaveTextContent("first content"),
+    );
+
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: /delete/i }));
+    const dialog = await screen.findByRole("alertdialog");
+    await user.click(within(dialog).getByRole("button", { name: "delete it" }));
+
+    await waitFor(() =>
+      expect(api.DELETE).toHaveBeenCalledWith("/notes/{id}", { params: { path: { id: "n-1" } } }),
+    );
+
+    const list = screen.getByRole("list");
+    expect(within(list).queryByText("first note")).not.toBeInTheDocument();
+    expect(within(list).getByText("second note")).toBeInTheDocument();
+  });
+
+  it("[AC-020] the deleted note does not come back after the app reloads", async () => {
+    const notesData = [
+      { id: "n-1", title: "first note", updatedAt: "2026-11-30T08:00:00" },
+      { id: "n-2", title: "second note", updatedAt: "2026-11-29T08:00:00" },
+    ];
+    mockApi({
+      notes: { data: notesData, response: { status: 200 } },
+      detail: {
+        "n-1": {
+          data: {
+            id: "n-1",
+            title: "first note",
+            content: "<p>first content</p>",
+            createdAt: "2026-11-20T08:00:00",
+            updatedAt: "2026-11-30T08:00:00",
+          },
+          response: { status: 200 },
+        },
+        "n-2": {
+          data: {
+            id: "n-2",
+            title: "second note",
+            content: "<p>second content</p>",
+            createdAt: "2026-11-18T08:00:00",
+            updatedAt: "2026-11-29T08:00:00",
+          },
+          response: { status: 200 },
+        },
+      },
+    });
+    (api.DELETE as ReturnType<typeof vi.fn>).mockImplementation(() => {
+      notesData.splice(0, 1);
+      return Promise.resolve({ data: undefined });
+    });
+    renderScreen();
+
+    await waitFor(() =>
+      expect(screen.getByRole("textbox", { name: "note" })).toHaveTextContent("first content"),
+    );
+
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: /delete/i }));
+    const dialog = await screen.findByRole("alertdialog");
+    await user.click(within(dialog).getByRole("button", { name: "delete it" }));
+
+    await waitFor(() => expect(api.DELETE).toHaveBeenCalled());
+
+    // Reopening the app re-fetches the notes list from the server, which no longer
+    // includes the deleted note.
+    renderScreen();
+    const list = await screen.findByRole("list");
+    expect(within(list).queryByText("first note")).not.toBeInTheDocument();
+    expect(within(list).getByText("second note")).toBeInTheDocument();
+  });
+
+  it("[AC-019] shows an error and keeps the note when deletion fails", async () => {
+    mockApi({
+      notes: {
+        data: [{ id: "n-1", title: "first note", updatedAt: "2026-11-30T08:00:00" }],
+        response: { status: 200 },
+      },
+      detail: {
+        "n-1": {
+          data: {
+            id: "n-1",
+            title: "first note",
+            content: "<p>first content</p>",
+            createdAt: "2026-11-20T08:00:00",
+            updatedAt: "2026-11-30T08:00:00",
+          },
+          response: { status: 200 },
+        },
+      },
+    });
+    (api.DELETE as ReturnType<typeof vi.fn>).mockResolvedValueOnce({
+      error: { message: "boom" },
+      response: { status: 500 },
+    });
+    renderScreen();
+
+    await waitFor(() =>
+      expect(screen.getByRole("textbox", { name: "note" })).toHaveTextContent("first content"),
+    );
+
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: /delete/i }));
+    const dialog = await screen.findByRole("alertdialog");
+    await user.click(within(dialog).getByRole("button", { name: "delete it" }));
+
+    expect(
+      await screen.findByText("we couldn’t delete this note just now. please try again."),
+    ).toBeInTheDocument();
+    const list = screen.getByRole("list");
+    expect(within(list).getByText("first note")).toBeInTheDocument();
   });
 });

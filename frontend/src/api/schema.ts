@@ -101,7 +101,13 @@ export interface paths {
         get: operations["get_note_notes__id__get"];
         put?: never;
         post?: never;
-        delete?: never;
+        /**
+         * Delete Note
+         * @description AC-019 / AC-020: removes one of the signed-in user's own notes; a note owned by
+         *     someone else is answered exactly like a note that does not exist, matching
+         *     GET /notes/{id}.
+         */
+        delete: operations["delete_note_notes__id__delete"];
         options?: never;
         head?: never;
         /**
@@ -429,6 +435,42 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["NoteResponse"];
                 };
+            };
+            /** @description Note not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_note_notes__id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Note not found. */
             404: {

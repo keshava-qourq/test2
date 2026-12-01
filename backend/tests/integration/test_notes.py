@@ -263,3 +263,106 @@ def test_tc040_clearing_title_and_content_saves_as_empty(auth_client: TestClient
     reopened_body = reopened.json()
     assert reopened_body["title"] == ""
     assert reopened_body["content"] == ""
+
+
+def test_tc043_delete_own_note_removes_it_from_the_list(auth_client: TestClient) -> None:
+    created = auth_client.post("/notes")
+    assert created.status_code == 201, created.text
+    note_id = created.json()["id"]
+
+    patched = auth_client.patch(f"/notes/{note_id}", json={"title": "Shopping list"})
+    assert patched.status_code == 200, patched.text
+    assert patched.json()["title"] == "Shopping list"
+
+    deleted = auth_client.delete(f"/notes/{note_id}")
+    assert deleted.status_code == 204, deleted.text
+
+    listing = auth_client.get("/notes")
+    assert listing.status_code == 200, listing.text
+    titles = [note["title"] for note in listing.json()]
+    assert "Shopping list" not in titles
+
+
+def test_tc045_deleting_another_users_note_is_rejected(client: TestClient) -> None:
+    pw_a = secrets.token_urlsafe(16)
+    pw_b = secrets.token_urlsafe(16)
+
+    register_a = client.post(
+        "/auth/register", json={"email": "note-delete-user-a@example.com", "password": pw_a}
+    )
+    assert register_a.status_code == 200, register_a.text
+    tok_a = register_a.json()["token"]
+
+    register_b = client.post(
+        "/auth/register", json={"email": "note-delete-user-b@example.com", "password": pw_b}
+    )
+    assert register_b.status_code == 200, register_b.text
+    tok_b = register_b.json()["token"]
+
+    created_b = client.post("/notes", headers={"Authorization": f"Bearer {tok_b}"})
+    assert created_b.status_code == 201, created_b.text
+    note_b_id = created_b.json()["id"]
+
+    patched_b = client.patch(
+        f"/notes/{note_b_id}",
+        json={"title": "Private thoughts"},
+        headers={"Authorization": f"Bearer {tok_b}"},
+    )
+    assert patched_b.status_code == 200, patched_b.text
+
+    deleted = client.delete(f"/notes/{note_b_id}", headers={"Authorization": f"Bearer {tok_a}"})
+    assert deleted.status_code == 404, deleted.text
+
+    still_there = client.get(f"/notes/{note_b_id}", headers={"Authorization": f"Bearer {tok_b}"})
+    assert still_there.status_code == 200, still_there.text
+    assert still_there.json()["title"] == "Private thoughts"
+
+
+def test_tc047_deleting_an_already_deleted_note_is_rejected(auth_client: TestClient) -> None:
+    created = auth_client.post("/notes")
+    assert created.status_code == 201, created.text
+    note_id = created.json()["id"]
+
+    patched = auth_client.patch(f"/notes/{note_id}", json={"title": "Temp note"})
+    assert patched.status_code == 200, patched.text
+
+    first_delete = auth_client.delete(f"/notes/{note_id}")
+    assert first_delete.status_code == 204, first_delete.text
+
+    second_delete = auth_client.delete(f"/notes/{note_id}")
+    assert second_delete.status_code == 404, second_delete.text
+
+
+def test_tc048_deleted_note_stays_absent_after_a_new_session(client: TestClient) -> None:
+    email = "jane@example.com"
+    pw = secrets.token_urlsafe(16)
+
+    registered = client.post("/auth/register", json={"email": email, "password": pw})
+    assert registered.status_code == 200, registered.text
+    tok_a = registered.json()["token"]
+
+    created = client.post("/notes", headers={"Authorization": f"Bearer {tok_a}"})
+    assert created.status_code == 201, created.text
+    note_id = created.json()["id"]
+
+    patched = client.patch(
+        f"/notes/{note_id}",
+        json={"title": "Old reminder"},
+        headers={"Authorization": f"Bearer {tok_a}"},
+    )
+    assert patched.status_code == 200, patched.text
+
+    deleted = client.delete(f"/notes/{note_id}", headers={"Authorization": f"Bearer {tok_a}"})
+    assert deleted.status_code == 204, deleted.text
+
+    logged_out = client.post("/auth/logout", headers={"Authorization": f"Bearer {tok_a}"})
+    assert logged_out.status_code == 204, logged_out.text
+
+    login_b = client.post("/auth/login", json={"email": email, "password": pw})
+    assert login_b.status_code == 200, login_b.text
+    tok_b = login_b.json()["token"]
+
+    listing = client.get("/notes", headers={"Authorization": f"Bearer {tok_b}"})
+    assert listing.status_code == 200, listing.text
+    titles = [note["title"] for note in listing.json()]
+    assert "Old reminder" not in titles

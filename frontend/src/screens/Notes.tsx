@@ -62,6 +62,8 @@ export default function Screen() {
   const [pane, setPane] = React.useState("list"); // mobile only
   const [creating, setCreating] = React.useState(false);
   const [createError, setCreateError] = React.useState("");
+  const [deleting, setDeleting] = React.useState(false);
+  const [deleteError, setDeleteError] = React.useState("");
 
   const editorRef = React.useRef(null);
   const titleRef = React.useRef(null);
@@ -351,15 +353,33 @@ export default function Screen() {
     fetchNoteDetail(id);
   };
 
-  const confirmDelete = () => {
-    const rest = notes.filter((n) => n.id !== selectedId);
-    setNotes(rest);
-    setDialog(null);
-    const nextId = rest.length ? rest[0].id : null;
-    setSelectedId(nextId);
-    setSaveState("rest");
-    setPane("list");
-    if (nextId) fetchNoteDetail(nextId);
+  // AC-019 / AC-020: deleting a note asks the server to remove it, so once the
+  // confirmation goes through the note is gone from the list here and stays gone the
+  // next time the app loads it from the server.
+  const confirmDelete = async () => {
+    if (deleting || !selectedId) return;
+    setDeleteError("");
+    setDeleting(true);
+    const deletedId = selectedId;
+    try {
+      const { error } = await api.DELETE("/notes/{id}", { params: { path: { id: deletedId } } });
+      if (error) {
+        setDeleteError("we couldn’t delete this note just now. please try again.");
+        return;
+      }
+      const rest = notes.filter((n) => n.id !== deletedId);
+      setNotes(rest);
+      setDialog(null);
+      const nextId = rest.length ? rest[0].id : null;
+      setSelectedId(nextId);
+      setSaveState("rest");
+      setPane("list");
+      if (nextId) fetchNoteDetail(nextId);
+    } catch {
+      setDeleteError("we couldn’t delete this note just now. please try again.");
+    } finally {
+      setDeleting(false);
+    }
   };
 
   const attachTag = (rawName) => {
@@ -900,7 +920,10 @@ export default function Screen() {
                   </span>
                   <Button
                     variant="ghost"
-                    onClick={() => setDialog("delete")}
+                    onClick={() => {
+                      setDeleteError("");
+                      setDialog("delete");
+                    }}
                     className={
                       "flex items-center gap-1.5 rounded-full px-3 py-2 text-[13px] " + focusable
                     }
@@ -1210,6 +1233,11 @@ export default function Screen() {
                   ((currentUser && currentUser.email) || "your account") +
                   " and will be waiting when you sign in again."}
             </p>
+            {dialog === "delete" && deleteError && (
+              <p role="alert" className="mt-3 text-center text-[13px]" style={{ color: "#9c4a2f" }}>
+                {deleteError}
+              </p>
+            )}
             <div className="mt-7 flex flex-col-reverse gap-3 sm:flex-row sm:justify-center">
               <Button
                 ref={dialogBtn}
@@ -1227,6 +1255,8 @@ export default function Screen() {
               </Button>
               <Button
                 onClick={() => (dialog === "delete" ? confirmDelete() : signOut())}
+                disabled={dialog === "delete" && deleting}
+                aria-busy={dialog === "delete" && deleting ? true : undefined}
                 className={"rounded-full px-6 py-3 text-[15px] " + focusable}
                 style={{
                   backgroundColor: dialog === "delete" ? "#9c4a2f" : INK,
@@ -1234,7 +1264,7 @@ export default function Screen() {
                   outlineColor: GOLD,
                 }}
               >
-                {dialog === "delete" ? "delete it" : "sign out"}
+                {dialog === "delete" ? (deleting ? "deleting…" : "delete it") : "sign out"}
               </Button>
             </div>
           </div>

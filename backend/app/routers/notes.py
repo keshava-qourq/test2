@@ -107,6 +107,26 @@ def get_note(
     )
 
 
+@router.delete(
+    "/{id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    responses={status.HTTP_404_NOT_FOUND: NOTE_NOT_FOUND.response()},
+)
+def delete_note(
+    id: str,
+    user: Annotated[User, Depends(current_user)],
+    session: Annotated[Session, Depends(get_db)],
+) -> None:
+    """AC-019 / AC-020: removes one of the signed-in user's own notes; a note owned by
+    someone else is answered exactly like a note that does not exist, matching
+    GET /notes/{id}."""
+    note = session.scalars(select(Note).where(Note.id == id, Note.user_id == str(user.id))).first()
+    if note is None:
+        raise NOTE_NOT_FOUND()
+    session.delete(note)
+    session.commit()
+
+
 @router.patch(
     "/{id}",
     response_model=NoteResponse,

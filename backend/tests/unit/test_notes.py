@@ -364,3 +364,56 @@ def test_ac011_a_note_belonging_to_another_users_account_is_never_shown_as_curre
     response = client.get(f"/notes/{note_id}", headers={"Authorization": f"Bearer {tok_other}"})
 
     assert response.status_code == 404, response.text
+
+
+def test_ac019_deleting_a_note_removes_it_from_the_list(
+    auth_client: TestClient, db_session: Session
+) -> None:
+    created = auth_client.post("/notes")
+    assert created.status_code == 201, created.text
+    note_id = created.json()["id"]
+
+    response = auth_client.delete(f"/notes/{note_id}")
+
+    assert response.status_code == 204, response.text
+    assert db_session.get(Note, note_id) is None
+    listing = auth_client.get("/notes")
+    assert listing.status_code == 200, listing.text
+    assert note_id not in [note["id"] for note in listing.json()]
+
+
+def test_ac020_deleted_note_no_longer_appears_after_reopening(auth_client: TestClient) -> None:
+    created = auth_client.post("/notes")
+    assert created.status_code == 201, created.text
+    note_id = created.json()["id"]
+
+    delete_response = auth_client.delete(f"/notes/{note_id}")
+    assert delete_response.status_code == 204, delete_response.text
+
+    # "Reopening the app" simply means fetching the note again: it is gone.
+    fetch_response = auth_client.get(f"/notes/{note_id}")
+    assert fetch_response.status_code == 404, fetch_response.text
+
+
+def test_ac019_deleting_another_users_note_is_refused_as_not_found(
+    client: TestClient, db_session: Session
+) -> None:
+    tok_owner = _signed_in(client, db_session)
+    tok_other = _signed_in(client, db_session)
+
+    created = client.post("/notes", headers={"Authorization": f"Bearer {tok_owner}"})
+    assert created.status_code == 201, created.text
+    note_id = created.json()["id"]
+
+    response = client.delete(f"/notes/{note_id}", headers={"Authorization": f"Bearer {tok_other}"})
+
+    assert response.status_code == 404, response.text
+    assert db_session.get(Note, note_id) is not None
+
+
+def test_ac019_deleting_a_note_that_does_not_exist_is_also_not_found(
+    auth_client: TestClient,
+) -> None:
+    response = auth_client.delete(f"/notes/{uuid4()}")
+
+    assert response.status_code == 404, response.text
