@@ -24,7 +24,7 @@ from app.auth import current_user
 from app.database import get_db
 from app.errors import NOTE_NOT_FOUND
 from app.models import Note, User
-from app.schemas import NoteListItem, NoteResponse
+from app.schemas import NoteListItem, NoteResponse, NoteUpdateRequest
 
 router = APIRouter(prefix="/notes", tags=["Notes"])
 
@@ -98,6 +98,41 @@ def get_note(
     note = session.scalars(select(Note).where(Note.id == id, Note.user_id == str(user.id))).first()
     if note is None:
         raise NOTE_NOT_FOUND()
+    return NoteResponse(
+        id=note.id,
+        title=note.title,
+        content=note.content,
+        created_at=note.created_at,
+        updated_at=note.updated_at,
+    )
+
+
+@router.patch(
+    "/{id}",
+    response_model=NoteResponse,
+    responses={status.HTTP_404_NOT_FOUND: NOTE_NOT_FOUND.response()},
+)
+def update_note(
+    id: str,
+    body: NoteUpdateRequest,
+    user: Annotated[User, Depends(current_user)],
+    session: Annotated[Session, Depends(get_db)],
+) -> NoteResponse:
+    """AC-015: auto-save updates whichever of title/content was sent, stamps the
+    last-edited time, and returns the saved state so the caller can confirm it."""
+    # AC-015 / NFR-005: a note owned by someone else is answered exactly like a note
+    # that does not exist, matching GET /notes/{id}.
+    note = session.scalars(select(Note).where(Note.id == id, Note.user_id == str(user.id))).first()
+    if note is None:
+        raise NOTE_NOT_FOUND()
+
+    if body.title is not None:
+        note.title = body.title
+    if body.content is not None:
+        note.content = body.content
+    note.updated_at = datetime.now(UTC)
+    session.commit()
+
     return NoteResponse(
         id=note.id,
         title=note.title,

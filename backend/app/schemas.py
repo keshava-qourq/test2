@@ -55,6 +55,13 @@ class NoteResponse(ApiModel):
     updated_at: datetime
 
 
+class NoteUpdateRequest(ApiModel):
+    """AC-015: auto-save sends only what changed; either field may be left out."""
+
+    title: str | None = None
+    content: str | None = None
+
+
 class NoteListItem(ApiModel):
     """AC-009: one row of the signed-in user's notes list -- its title and when it was
     last edited, never its content."""

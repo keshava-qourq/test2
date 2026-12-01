@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -11,7 +11,7 @@ import Screen from "./Notes";
 // (src/api/client.ts), so the client is mocked here rather than global fetch:
 // see src/test-setup.ts for why a raw fetch stub answers every unit test with 503.
 vi.mock("@/api/client", () => ({
-  api: { GET: vi.fn(), POST: vi.fn() },
+  api: { GET: vi.fn(), POST: vi.fn(), PATCH: vi.fn() },
 }));
 
 const mockNavigate = vi.fn();
@@ -396,6 +396,162 @@ describe("Notes screen", () => {
 
     expect(
       await screen.findByText("we couldn’t open this note just now. please try again."),
+    ).toBeInTheDocument();
+  });
+
+  it("[AC-015] auto-saves a title change via the update endpoint", async () => {
+    mockApi({
+      notes: {
+        data: [{ id: "n-1", title: "levain notes", updatedAt: "2026-11-30T08:00:00" }],
+        response: { status: 200 },
+      },
+      detail: {
+        "n-1": {
+          data: {
+            id: "n-1",
+            title: "levain notes",
+            content: "<p>hello</p>",
+            createdAt: "2026-11-20T08:00:00",
+            updatedAt: "2026-11-30T08:00:00",
+          },
+          response: { status: 200 },
+        },
+      },
+    });
+    const savedStamp = "2026-11-30T09:24:00";
+    (api.PATCH as ReturnType<typeof vi.fn>).mockResolvedValue({
+      data: {
+        id: "n-1",
+        title: "levain sourdough notes",
+        content: "<p>hello</p>",
+        createdAt: "2026-11-20T08:00:00",
+        updatedAt: savedStamp,
+      },
+      response: { status: 200 },
+    });
+    renderScreen();
+
+    await screen.findByRole("textbox", { name: "note" });
+    const user = userEvent.setup();
+    await user.type(screen.getByLabelText("title"), " sourdough");
+
+    await waitFor(
+      () =>
+        expect(api.PATCH).toHaveBeenCalledWith("/notes/{id}", {
+          params: { path: { id: "n-1" } },
+          body: { title: "levain notes sourdough", content: "<p>hello</p>" },
+        }),
+      { timeout: 2000 },
+    );
+    expect(await screen.findByText("saved just now")).toBeInTheDocument();
+  });
+
+  it("[AC-015] the updated content is retained when the note is reopened", async () => {
+    const detail: Record<string, unknown> = {
+      "n-1": {
+        data: {
+          id: "n-1",
+          title: "first note",
+          content: "<p>original content</p>",
+          createdAt: "2026-11-20T08:00:00",
+          updatedAt: "2026-11-30T08:00:00",
+        },
+        response: { status: 200 },
+      },
+      "n-2": {
+        data: {
+          id: "n-2",
+          title: "second note",
+          content: "<p>second content</p>",
+          createdAt: "2026-11-18T08:00:00",
+          updatedAt: "2026-11-29T08:00:00",
+        },
+        response: { status: 200 },
+      },
+    };
+    mockApi({
+      notes: {
+        data: [
+          { id: "n-1", title: "first note", updatedAt: "2026-11-30T08:00:00" },
+          { id: "n-2", title: "second note", updatedAt: "2026-11-29T08:00:00" },
+        ],
+        response: { status: 200 },
+      },
+      detail,
+    });
+    (api.PATCH as ReturnType<typeof vi.fn>).mockImplementation((_path: string, options: any) => {
+      // Simulate the server retaining whatever was saved, so reopening the note
+      // fetches back the edited content rather than the original.
+      detail["n-1"] = {
+        data: {
+          id: "n-1",
+          title: "first note",
+          content: options.body.content,
+          createdAt: "2026-11-20T08:00:00",
+          updatedAt: "2026-11-30T09:24:00",
+        },
+        response: { status: 200 },
+      };
+      return Promise.resolve(detail["n-1"]);
+    });
+    renderScreen();
+
+    await waitFor(() =>
+      expect(screen.getByRole("textbox", { name: "note" })).toHaveTextContent("original content"),
+    );
+
+    const user = userEvent.setup();
+    const editor = screen.getByRole("textbox", { name: "note" });
+    await act(async () => {
+      editor.innerHTML = "<p>edited content</p>";
+      editor.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+
+    await waitFor(() => expect(api.PATCH).toHaveBeenCalled(), { timeout: 2000 });
+
+    const list = screen.getByRole("list");
+    await user.click(within(list).getByText("second note"));
+    await waitFor(() =>
+      expect(screen.getByRole("textbox", { name: "note" })).toHaveTextContent("second content"),
+    );
+
+    await user.click(within(list).getByText("first note"));
+    await waitFor(() =>
+      expect(screen.getByRole("textbox", { name: "note" })).toHaveTextContent("edited content"),
+    );
+  });
+
+  it("[AC-015] shows the note as saved on this device when the save request fails", async () => {
+    mockApi({
+      notes: {
+        data: [{ id: "n-1", title: "levain notes", updatedAt: "2026-11-30T08:00:00" }],
+        response: { status: 200 },
+      },
+      detail: {
+        "n-1": {
+          data: {
+            id: "n-1",
+            title: "levain notes",
+            content: "<p>hello</p>",
+            createdAt: "2026-11-20T08:00:00",
+            updatedAt: "2026-11-30T08:00:00",
+          },
+          response: { status: 200 },
+        },
+      },
+    });
+    (api.PATCH as ReturnType<typeof vi.fn>).mockResolvedValue({
+      error: { message: "boom" },
+      response: { status: 500 },
+    });
+    renderScreen();
+
+    await screen.findByRole("textbox", { name: "note" }, { timeout: 5000 });
+    const user = userEvent.setup();
+    await user.type(screen.getByLabelText("title"), "!");
+
+    expect(
+      await screen.findByText("saved on this device", {}, { timeout: 5000 }),
     ).toBeInTheDocument();
   });
 });

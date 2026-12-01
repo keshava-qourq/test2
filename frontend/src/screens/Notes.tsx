@@ -9,9 +9,8 @@ import { useNavigate } from "@/lib/navigate";
 import { api } from "@/api/client";
 import { clearSessionToken } from "@/lib/api";
 
-// eslint-disable-next-line @typescript-eslint/no-unused-vars
 const { Button, Input, Label, Badge, Empty } = UI;
-// eslint-disable-next-line @typescript-eslint/no-unused-vars
+
 const { Plus, Search, Check, X, Clock, Trash, ArrowLeft, AlertCircle } = Icons;
 
 const NOW = new Date("2026-11-30T09:24:00");
@@ -240,19 +239,36 @@ export default function Screen() {
     })
     .sort((a, b) => new Date(b.last_edited_at) - new Date(a.last_edited_at));
 
-  const scheduleSave = () => {
+  // AC-015: auto-save sends the note's title and content to the update endpoint a
+  // short moment after a change, so the content is retained on the server and shows
+  // up again the next time this note (or any device) reopens it.
+  const scheduleSave = (id, fields) => {
     setSaveState("saving");
     if (saveTimer.current) clearTimeout(saveTimer.current);
-    saveTimer.current = setTimeout(() => {
-      const stamp = new Date().toISOString();
-      setNotes((ns) => ns.map((n) => (n.id === selectedId ? { ...n, last_edited_at: stamp } : n)));
-      setSaveState(syncStateRef.current === "error" ? "local" : "saved");
+    saveTimer.current = setTimeout(async () => {
+      try {
+        const { data, error } = await api.PATCH("/notes/{id}", {
+          params: { path: { id } },
+          body: { title: fields.title, content: fields.content },
+        });
+        if (error || !data) {
+          setSaveState("local");
+          return;
+        }
+        setNotes((ns) =>
+          ns.map((n) => (n.id === id ? { ...n, last_edited_at: data.updatedAt } : n)),
+        );
+        setSaveState(syncStateRef.current === "error" ? "local" : "saved");
+      } catch {
+        setSaveState("local");
+      }
     }, 900);
   };
 
   const patchNote = (patch) => {
+    const updated = selected ? { ...selected, ...patch } : null;
     setNotes((ns) => ns.map((n) => (n.id === selectedId ? { ...n, ...patch } : n)));
-    scheduleSave();
+    if (updated) scheduleSave(selectedId, { title: updated.title, content: updated.content });
   };
 
   const refreshFormats = () => {

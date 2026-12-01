@@ -275,6 +275,74 @@ def test_ac012_reopening_on_another_signed_in_device_shows_the_latest_saved_cont
     assert fetched.json()["content"] == "Milk, eggs, bread"
 
 
+def test_ac015_editing_title_and_content_is_retained_when_reopened(
+    auth_client: TestClient,
+) -> None:
+    created = auth_client.post("/notes")
+    assert created.status_code == 201, created.text
+    note_id = created.json()["id"]
+    original_updated_at = created.json()["updatedAt"]
+
+    response = auth_client.patch(
+        f"/notes/{note_id}",
+        json={"title": "Weekly review", "content": "Ship the report"},
+    )
+
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["title"] == "Weekly review"
+    assert body["content"] == "Ship the report"
+    assert body["updatedAt"] != original_updated_at
+
+    reopened = auth_client.get(f"/notes/{note_id}")
+    assert reopened.status_code == 200, reopened.text
+    assert reopened.json()["title"] == "Weekly review"
+    assert reopened.json()["content"] == "Ship the report"
+
+
+def test_ac015_updates_only_the_field_sent(auth_client: TestClient) -> None:
+    created = auth_client.post("/notes")
+    assert created.status_code == 201, created.text
+    note_id = created.json()["id"]
+
+    first = auth_client.patch(f"/notes/{note_id}", json={"title": "Draft title"})
+    assert first.status_code == 200, first.text
+    assert first.json()["title"] == "Draft title"
+    assert first.json()["content"] == ""
+
+    second = auth_client.patch(f"/notes/{note_id}", json={"content": "Draft body"})
+    assert second.status_code == 200, second.text
+    assert second.json()["title"] == "Draft title"
+    assert second.json()["content"] == "Draft body"
+
+
+def test_ac015_editing_another_users_note_is_refused_as_not_found(
+    client: TestClient, db_session: Session
+) -> None:
+    tok_owner = _signed_in(client, db_session)
+    tok_other = _signed_in(client, db_session)
+
+    created = client.post("/notes", headers={"Authorization": f"Bearer {tok_owner}"})
+    assert created.status_code == 201, created.text
+    note_id = created.json()["id"]
+
+    response = client.patch(
+        f"/notes/{note_id}",
+        json={"title": "Hijacked"},
+        headers={"Authorization": f"Bearer {tok_other}"},
+    )
+
+    assert response.status_code == 404, response.text
+
+
+def test_ac015_editing_a_note_that_does_not_exist_is_also_not_found(
+    auth_client: TestClient,
+) -> None:
+    response = auth_client.patch(f"/notes/{uuid4()}", json={"title": "Nope"})
+
+    assert response.status_code == 404, response.text
+
+
 def test_ac011_a_note_belonging_to_another_users_account_is_never_shown_as_current(
     client: TestClient, db_session: Session
 ) -> None:

@@ -9,6 +9,8 @@ another user's notes (AC-009), and a direct fetch of another user's note by ID i
 (AC-010).
 """
 
+import secrets
+
 from fastapi.testclient import TestClient
 
 
@@ -159,3 +161,105 @@ def test_tc052_direct_fetch_of_another_users_note_by_id_is_refused(
     )
     assert still_carols.status_code == 200, still_carols.text
     assert still_carols.json()["id"] == note_c1_id
+
+
+def test_tc037_edit_and_reopen_note_keeps_new_title_and_content(
+    auth_client: TestClient,
+) -> None:
+    created = auth_client.post("/notes")
+    assert created.status_code == 201, created.text
+    body = created.json()
+    assert body["title"] == ""
+    assert body["content"] == ""
+    note_id = body["id"]
+
+    patched = auth_client.patch(
+        f"/notes/{note_id}",
+        json={"title": "Grocery List - Updated", "content": "Eggs, Milk, Bread, Coffee"},
+    )
+
+    assert patched.status_code == 200, patched.text
+    patched_body = patched.json()
+    assert patched_body["title"] == "Grocery List - Updated"
+    assert patched_body["content"] == "Eggs, Milk, Bread, Coffee"
+    assert patched_body["updatedAt"] != body["updatedAt"]
+
+    reopened = auth_client.get(f"/notes/{note_id}")
+    assert reopened.status_code == 200, reopened.text
+    reopened_body = reopened.json()
+    assert reopened_body["title"] == "Grocery List - Updated"
+    assert reopened_body["content"] == "Eggs, Milk, Bread, Coffee"
+
+
+def test_tc038_cannot_edit_another_users_note(client: TestClient) -> None:
+    pw_a = secrets.token_urlsafe(16)
+    pw_b = secrets.token_urlsafe(16)
+
+    register_a = client.post(
+        "/auth/register", json={"email": "note-edit-owner-a@example.com", "password": pw_a}
+    )
+    assert register_a.status_code == 200, register_a.text
+    tok_a = register_a.json()["token"]
+
+    register_b = client.post(
+        "/auth/register", json={"email": "note-edit-owner-b@example.com", "password": pw_b}
+    )
+    assert register_b.status_code == 200, register_b.text
+    tok_b = register_b.json()["token"]
+
+    created = client.post("/notes", headers={"Authorization": f"Bearer {tok_a}"})
+    assert created.status_code == 201, created.text
+    note_a_id = created.json()["id"]
+
+    patched = client.patch(
+        f"/notes/{note_a_id}",
+        json={"title": "Hacked Title", "content": "Hacked content"},
+        headers={"Authorization": f"Bearer {tok_b}"},
+    )
+
+    assert patched.status_code == 404, patched.text
+
+    fetched = client.get(f"/notes/{note_a_id}", headers={"Authorization": f"Bearer {tok_a}"})
+    assert fetched.status_code == 200, fetched.text
+    fetched_body = fetched.json()
+    assert fetched_body["title"] == ""
+    assert fetched_body["content"] == ""
+
+
+def test_tc039_editing_a_non_existent_note_is_rejected(auth_client: TestClient) -> None:
+    patched = auth_client.patch(
+        "/notes/999999",
+        json={"title": "New Title", "content": "New content"},
+    )
+
+    assert patched.status_code == 404, patched.text
+
+
+def test_tc040_clearing_title_and_content_saves_as_empty(auth_client: TestClient) -> None:
+    created = auth_client.post("/notes")
+    assert created.status_code == 201, created.text
+    note_id = created.json()["id"]
+
+    filled = auth_client.patch(
+        f"/notes/{note_id}",
+        json={"title": "Draft Note", "content": "Some draft text"},
+    )
+    assert filled.status_code == 200, filled.text
+    filled_body = filled.json()
+    assert filled_body["title"] == "Draft Note"
+    assert filled_body["content"] == "Some draft text"
+
+    cleared = auth_client.patch(
+        f"/notes/{note_id}",
+        json={"title": "", "content": ""},
+    )
+    assert cleared.status_code == 200, cleared.text
+    cleared_body = cleared.json()
+    assert cleared_body["title"] == ""
+    assert cleared_body["content"] == ""
+
+    reopened = auth_client.get(f"/notes/{note_id}")
+    assert reopened.status_code == 200, reopened.text
+    reopened_body = reopened.json()
+    assert reopened_body["title"] == ""
+    assert reopened_body["content"] == ""

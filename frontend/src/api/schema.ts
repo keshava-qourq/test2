@@ -104,7 +104,12 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        patch?: never;
+        /**
+         * Update Note
+         * @description AC-015: auto-save updates whichever of title/content was sent, stamps the
+         *     last-edited time, and returns the saved state so the caller can confirm it.
+         */
+        patch: operations["update_note_notes__id__patch"];
         trace?: never;
     };
     "/health": {
@@ -194,6 +199,16 @@ export interface components {
              * Format: date-time
              */
             updatedAt: string;
+        };
+        /**
+         * NoteUpdateRequest
+         * @description AC-015: auto-save sends only what changed; either field may be left out.
+         */
+        NoteUpdateRequest: {
+            /** Title */
+            title?: string | null;
+            /** Content */
+            content?: string | null;
         };
         /** RegisterRequest */
         RegisterRequest: {
@@ -405,6 +420,48 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NoteResponse"];
+                };
+            };
+            /** @description Note not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_note_notes__id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NoteUpdateRequest"];
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {
