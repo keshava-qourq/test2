@@ -164,6 +164,57 @@ def test_ac009_a_tag_filter_matches_no_note_until_notes_can_carry_tags(
     assert response.json() == []
 
 
+def test_ac032_filtering_by_tag_lists_only_notes_carrying_it(auth_client: TestClient) -> None:
+    tagged = auth_client.post("/notes").json()
+    untagged = auth_client.post("/notes").json()
+    auth_client.post(f"/notes/{tagged['id']}/tags", json={"name": "work"})
+
+    response = auth_client.get("/notes", params={"tag": "work"})
+
+    assert response.status_code == 200, response.text
+    ids = [n["id"] for n in response.json()]
+    assert tagged["id"] in ids
+    assert untagged["id"] not in ids
+
+
+def test_ac032_tag_filter_is_scoped_to_the_signed_in_users_own_notes(
+    client: TestClient, db_session: Session
+) -> None:
+    tok_one = _signed_in(client, db_session)
+    tok_two = _signed_in(client, db_session)
+    headers_one = {"Authorization": f"Bearer {tok_one}"}
+    headers_two = {"Authorization": f"Bearer {tok_two}"}
+
+    note_one = client.post("/notes", headers=headers_one).json()
+    note_two = client.post("/notes", headers=headers_two).json()
+    client.post(f"/notes/{note_one['id']}/tags", json={"name": "work"}, headers=headers_one)
+    client.post(f"/notes/{note_two['id']}/tags", json={"name": "work"}, headers=headers_two)
+
+    response = client.get("/notes", params={"tag": "work"}, headers=headers_one)
+
+    assert response.status_code == 200, response.text
+    ids = [n["id"] for n in response.json()]
+    assert note_one["id"] in ids
+    assert note_two["id"] not in ids
+
+
+def test_ac033_clearing_the_tag_filter_shows_the_full_list_again(auth_client: TestClient) -> None:
+    tagged = auth_client.post("/notes").json()
+    other = auth_client.post("/notes").json()
+    auth_client.post(f"/notes/{tagged['id']}/tags", json={"name": "work"})
+
+    filtered = auth_client.get("/notes", params={"tag": "work"})
+    assert filtered.status_code == 200, filtered.text
+    assert other["id"] not in [n["id"] for n in filtered.json()]
+
+    cleared = auth_client.get("/notes")
+
+    assert cleared.status_code == 200, cleared.text
+    ids = [n["id"] for n in cleared.json()]
+    assert tagged["id"] in ids
+    assert other["id"] in ids
+
+
 def test_ac009_a_keyword_search_matches_by_title_or_content(
     auth_client: TestClient, db_session: Session
 ) -> None:

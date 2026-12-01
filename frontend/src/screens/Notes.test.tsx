@@ -1253,6 +1253,111 @@ describe("Notes screen", () => {
     );
   });
 
+  it("[AC-032] selecting a tag to filter by lists only the notes carrying it", async () => {
+    const fullList = [
+      { id: "n-1", title: "levain notes", updatedAt: "2026-11-30T08:00:00" },
+      { id: "n-2", title: "landlord letter", updatedAt: "2026-11-29T08:00:00" },
+    ];
+    (api.GET as ReturnType<typeof vi.fn>).mockImplementation((path: string, options?: any) => {
+      if (path === "/auth/me")
+        return Promise.resolve({ data: CURRENT_USER, response: { status: 200 } });
+      if (path === "/tags")
+        return Promise.resolve({
+          data: [{ id: "t-cook", name: "cooking" }],
+          response: { status: 200 },
+        });
+      if (path === "/notes") {
+        const tag = options?.params?.query?.tag;
+        if (tag === "cooking")
+          return Promise.resolve({ data: [fullList[0]], response: { status: 200 } });
+        return Promise.resolve({ data: fullList, response: { status: 200 } });
+      }
+      if (path === "/notes/{id}")
+        return Promise.resolve({
+          data: {
+            id: options?.params?.path?.id,
+            title: "levain notes",
+            content: "<p>hello</p>",
+            createdAt: "2026-11-20T08:00:00",
+            updatedAt: "2026-11-30T08:00:00",
+          },
+          response: { status: 200 },
+        });
+      return Promise.resolve({ data: undefined });
+    });
+    renderScreen();
+
+    const list = await screen.findByRole("list");
+    expect(within(list).getByText("landlord letter")).toBeInTheDocument();
+
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: /^cooking/ }));
+
+    await waitFor(() => {
+      expect(api.GET).toHaveBeenCalledWith("/notes", { params: { query: { tag: "cooking" } } });
+    });
+    await waitFor(() => {
+      const filtered = screen.getByRole("list");
+      expect(within(filtered).getByText("levain notes")).toBeInTheDocument();
+      expect(within(filtered).queryByText("landlord letter")).not.toBeInTheDocument();
+    });
+  });
+
+  it("[AC-033] clearing the tag filter shows the full notes list again", async () => {
+    const fullList = [
+      { id: "n-1", title: "levain notes", updatedAt: "2026-11-30T08:00:00" },
+      { id: "n-2", title: "landlord letter", updatedAt: "2026-11-29T08:00:00" },
+    ];
+    (api.GET as ReturnType<typeof vi.fn>).mockImplementation((path: string, options?: any) => {
+      if (path === "/auth/me")
+        return Promise.resolve({ data: CURRENT_USER, response: { status: 200 } });
+      if (path === "/tags")
+        return Promise.resolve({
+          data: [{ id: "t-cook", name: "cooking" }],
+          response: { status: 200 },
+        });
+      if (path === "/notes") {
+        const tag = options?.params?.query?.tag;
+        if (tag === "cooking")
+          return Promise.resolve({ data: [fullList[0]], response: { status: 200 } });
+        return Promise.resolve({ data: fullList, response: { status: 200 } });
+      }
+      if (path === "/notes/{id}")
+        return Promise.resolve({
+          data: {
+            id: options?.params?.path?.id,
+            title: "levain notes",
+            content: "<p>hello</p>",
+            createdAt: "2026-11-20T08:00:00",
+            updatedAt: "2026-11-30T08:00:00",
+          },
+          response: { status: 200 },
+        });
+      return Promise.resolve({ data: undefined });
+    });
+    renderScreen();
+
+    await screen.findByRole("list");
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: /^cooking/ }));
+
+    await waitFor(() => {
+      const filtered = screen.getByRole("list");
+      expect(within(filtered).queryByText("landlord letter")).not.toBeInTheDocument();
+    });
+
+    await user.click(screen.getByRole("button", { name: /^all · \d+$/ }));
+
+    await waitFor(() => {
+      expect(api.GET).toHaveBeenCalledWith("/notes", undefined);
+    });
+    await waitFor(() => {
+      const restored = screen.getByRole("list");
+      expect(within(restored).getByText("levain notes")).toBeInTheDocument();
+      expect(within(restored).getByText("landlord letter")).toBeInTheDocument();
+    });
+  });
+
   it("[AC-030] adding a new tag attaches it to the note and offers it for other notes", async () => {
     mockApi({
       notes: {

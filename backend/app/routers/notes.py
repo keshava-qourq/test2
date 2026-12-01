@@ -23,7 +23,7 @@ from sqlalchemy.orm import Session
 from app.auth import current_user
 from app.database import get_db
 from app.errors import NOTE_NOT_FOUND
-from app.models import Note, User
+from app.models import Note, NoteTag, Tag, User
 from app.schemas import NoteListItem, NoteResponse, NoteSaveResponse, NoteUpdateRequest
 
 router = APIRouter(prefix="/notes", tags=["Notes"])
@@ -74,9 +74,16 @@ def list_notes(
         keyword = f"%{q}%"
         query = query.where(or_(Note.title.ilike(keyword), Note.content.ilike(keyword)))
     if tag:
-        # Notes carry no tags yet, so a tag filter matches none of them: an empty result,
-        # never another user's note, and never a false match for a tag nothing has.
-        return []
+        # AC-032: only the signed-in user's own notes carrying that exact tag name.
+        # A tag name no note of theirs carries (including one that does not exist)
+        # simply matches nothing, never another user's note.
+        query = query.where(
+            Note.id.in_(
+                select(NoteTag.note_id)
+                .join(Tag, Tag.id == NoteTag.tag_id)
+                .where(Tag.user_id == str(user.id), Tag.name == tag)
+            )
+        )
     notes = session.scalars(query.order_by(Note.updated_at.desc())).all()
     return [
         NoteListItem(id=note.id, title=note.title, updated_at=note.updated_at) for note in notes

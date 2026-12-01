@@ -74,6 +74,7 @@ export default function Screen() {
   const syncTimer = React.useRef(null);
   const searchTimer = React.useRef(null);
   const firstSearch = React.useRef(true);
+  const firstTagFilter = React.useRef(true);
   const syncAttempts = React.useRef(0);
   const syncStateRef = React.useRef("stale");
   const focusNew = React.useRef(false);
@@ -112,11 +113,20 @@ export default function Screen() {
   // AC-027 / AC-029: an optional keyword is forwarded as the `q` query param, so the
   // server returns only the notes whose title or content match it; no keyword (the
   // search box cleared) asks for the full list again.
-  const loadNotes = React.useCallback(async (q) => {
+  // AC-032 / AC-033: an optional tag name is forwarded as the `tag` query param, so the
+  // server returns only the notes carrying that tag; no tag (the filter cleared) asks
+  // for the full list again.
+  const loadNotes = React.useCallback(async (q, tag) => {
     setNotesLoading(true);
     setNotesError("");
     try {
-      const { data } = await api.GET("/notes", q ? { params: { query: { q } } } : undefined);
+      const query = {};
+      if (q) query.q = q;
+      if (tag) query.tag = tag;
+      const { data } = await api.GET(
+        "/notes",
+        Object.keys(query).length ? { params: { query } } : undefined,
+      );
       if (!Array.isArray(data)) {
         setNotesError("we couldn’t load your notes just now. please try again.");
         setNotes([]);
@@ -240,12 +250,25 @@ export default function Screen() {
     if (searchTimer.current) clearTimeout(searchTimer.current);
     const q = query.trim();
     searchTimer.current = setTimeout(() => {
-      loadNotes(q || undefined);
+      loadNotes(q || undefined, activeTag ? tagName(activeTag) : undefined);
     }, 350);
     return () => {
       if (searchTimer.current) clearTimeout(searchTimer.current);
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [query, loadNotes]);
+
+  // AC-032: selecting a tag re-asks the server for only the notes carrying it.
+  // AC-033: clearing the filter (back to "all") re-asks with no tag, the full list
+  // again.
+  React.useEffect(() => {
+    if (firstTagFilter.current) {
+      firstTagFilter.current = false;
+      return;
+    }
+    loadNotes(query.trim() || undefined, activeTag ? tagName(activeTag) : undefined);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeTag]);
 
   // AC-007: sign out ends the session immediately. The server call revokes the bearer
   // token; the session is cleared locally and the visitor sent back to sign in either
@@ -270,12 +293,12 @@ export default function Screen() {
 
   const countFor = (tagId) => notes.filter((n) => n.tags.indexOf(tagId) !== -1).length;
 
-  // The keyword search itself is run by the server (loadNotes sends it as `q`), so
-  // `notes` already holds only the matching notes; only the tag filter is applied here.
+  // Both the keyword search and the tag filter are run by the server (loadNotes sends
+  // them as `q` and `tag`), so `notes` already holds only the matching notes.
   const isSearching = query.trim().length > 0;
 
   const visible = notes
-    .filter((n) => (activeTag ? n.tags.indexOf(activeTag) !== -1 : true))
+    .slice()
     .sort((a, b) => new Date(b.last_edited_at) - new Date(a.last_edited_at));
 
   // AC-015: auto-save sends the note's title and content to the update endpoint a
@@ -771,7 +794,9 @@ export default function Screen() {
               description={notesError}
               action={
                 <Button
-                  onClick={() => loadNotes(query.trim() || undefined)}
+                  onClick={() =>
+                    loadNotes(query.trim() || undefined, activeTag ? tagName(activeTag) : undefined)
+                  }
                   className={"rounded-full px-5 py-2.5 text-sm " + focusable}
                   style={{ backgroundColor: INK, color: CREAM, outlineColor: GOLD }}
                 >
