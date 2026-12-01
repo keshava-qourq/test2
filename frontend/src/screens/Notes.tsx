@@ -9,9 +9,8 @@ import { useNavigate } from "@/lib/navigate";
 import { api } from "@/api/client";
 import { clearSessionToken } from "@/lib/api";
 
-// eslint-disable-next-line @typescript-eslint/no-unused-vars
 const { Button, Input, Label, Badge, Empty } = UI;
-// eslint-disable-next-line @typescript-eslint/no-unused-vars
+
 const { Plus, Search, Check, X, Clock, Trash, ArrowLeft, AlertCircle } = Icons;
 
 const NOW = new Date("2026-11-30T09:24:00");
@@ -21,100 +20,6 @@ const GOLD = "#b5964a";
 const CREAM = "#faf7ec";
 
 const tint = (a) => `rgba(70, 65, 47, ${a})`;
-
-const SEED_TAGS = [
-  { id: "t-garden", name: "garden" },
-  { id: "t-recipes", name: "recipes" },
-  { id: "t-work", name: "work" },
-  { id: "t-reading", name: "reading" },
-  { id: "t-admin", name: "admin" },
-  { id: "t-ideas", name: "ideas" },
-];
-
-const SEED_NOTES = [
-  {
-    id: "n-8841",
-    user_id: "u-wren",
-    title: "greenhouse winter sowing plan",
-    content:
-      "<h3>february trays</h3><p>Start the <strong>broad beans</strong> under the bench where it stays above four degrees overnight.</p><ul><li>aquadulce claudia — 2 trays, 12 cells each</li><li>sweet peas, soaked overnight first</li><li>onion sets, only if the frost breaks early</li></ul><p>Ask Dermot whether the second cold frame is free in March.</p>",
-    tags: ["t-garden", "t-ideas"],
-    created_at: "2026-11-08T10:02:00",
-    last_edited_at: "2026-11-30T08:51:00",
-  },
-  {
-    id: "n-8837",
-    user_id: "u-wren",
-    title: "sourdough — 70% hydration log",
-    content:
-      "<h3>bake eleven</h3><p>Levain was slow. Kitchen sat at 17°C all evening, so bulk ran to <strong>six hours</strong> instead of four and a half.</p><ol><li>autolyse 45 min</li><li>three sets of coil folds, 30 min apart</li><li>cold retard overnight, 14 hrs</li></ol><p>Crumb open but the base caught. Drop the stone a shelf next time.</p>",
-    tags: ["t-recipes"],
-    created_at: "2026-11-21T08:40:00",
-    last_edited_at: "2026-11-30T07:12:00",
-  },
-  {
-    id: "n-8829",
-    user_id: "u-wren",
-    title: "q1 planning — things to stop doing",
-    content:
-      "<h3>stop</h3><ul><li>the thursday status call nobody reads notes from</li><li>duplicating the roadmap in two places</li></ul><h3>keep</h3><p><strong>Fortnightly customer calls.</strong> They are the only reason we caught the renewal problem in October.</p>",
-    tags: ["t-work"],
-    created_at: "2026-11-18T14:20:00",
-    last_edited_at: "2026-11-29T21:40:00",
-  },
-  {
-    id: "n-8820",
-    user_id: "u-wren",
-    title: "letter to the landlord re: the back gate",
-    content:
-      "<p>Third request since <strong>August</strong>. The latch has rusted through and the gate swings open in any wind over 30km/h.</p><ol><li>photos taken 14 nov</li><li>repair quote from Keane &amp; Sons: €180</li><li>ask whether it comes out of the deposit or the maintenance budget</li></ol>",
-    tags: ["t-admin"],
-    created_at: "2026-10-02T09:15:00",
-    last_edited_at: "2026-11-28T16:05:00",
-  },
-  {
-    id: "n-8812",
-    user_id: "u-wren",
-    title: "books finished in 2026",
-    content:
-      "<h3>favourites so far</h3><ul><li><strong>The Hare with Amber Eyes</strong> — de Waal, finished in March</li><li>Orbital — Harvey, read in one sitting on the ferry</li><li>The Immeasurable World — Jamie</li></ul><p>Fourteen altogether. Two abandoned without guilt.</p>",
-    tags: ["t-reading"],
-    created_at: "2026-01-04T20:00:00",
-    last_edited_at: "2026-11-27T19:30:00",
-  },
-  {
-    id: "n-8803",
-    user_id: "u-wren",
-    title: "soup: leek, potato, far too much pepper",
-    content:
-      "<p>Rescued it with cream and a second potato. Writing it down so I do not repeat the mistake.</p><ul><li>four leeks, whites only</li><li>two floury potatoes</li><li><strong>pepper: half a teaspoon, not a half palm</strong></li></ul>",
-    tags: ["t-recipes", "t-ideas"],
-    created_at: "2026-11-25T18:30:00",
-    last_edited_at: "2026-11-25T18:48:00",
-  },
-  {
-    id: "n-8791",
-    user_id: "u-wren",
-    title: "bike service — what the shop said",
-    content:
-      "<p>Chain at <strong>0.75 wear</strong>, replace before spring. Rear hub needs a bearing but it will hold until the dry months.</p><ol><li>chain + cassette: €95</li><li>hub service: €60</li></ol><p>Booked for 9 January, Tuesday morning.</p>",
-    tags: ["t-admin"],
-    created_at: "2026-11-21T10:05:00",
-    last_edited_at: "2026-11-21T10:15:00",
-  },
-  {
-    id: "n-8775",
-    user_id: "u-wren",
-    title: "names for the allotment hens",
-    content:
-      "<h3>shortlist</h3><ul><li>Maeve — the loud one</li><li>Biddy</li><li>Hildegard, for the speckled hen</li></ul><p>Niamh votes against Hildegard. Vote again at the weekend.</p>",
-    tags: ["t-garden"],
-    created_at: "2026-11-14T07:50:00",
-    last_edited_at: "2026-11-14T08:02:00",
-  },
-];
-
-const ACCOUNT_EMAIL = "wren.hollis@fastmail.com";
 
 function timeAgo(iso) {
   const d = new Date(iso);
@@ -138,11 +43,14 @@ function stripHtml(html) {
 
 export default function Screen() {
   const navigate = useNavigate();
-  const [notes, setNotes] = React.useState(
-    SEED_NOTES.map((n) => ({ ...n, content_text: stripHtml(n.content) })),
-  );
-  const [tags, setTags] = React.useState(SEED_TAGS);
-  const [selectedId, setSelectedId] = React.useState("n-8841");
+  const [currentUser, setCurrentUser] = React.useState(null);
+  const [notes, setNotes] = React.useState([]);
+  const [notesLoading, setNotesLoading] = React.useState(true);
+  const [notesError, setNotesError] = React.useState("");
+  const [detailLoading, setDetailLoading] = React.useState(false);
+  const [detailError, setDetailError] = React.useState("");
+  const [tags, setTags] = React.useState([]);
+  const [selectedId, setSelectedId] = React.useState(null);
   const [query, setQuery] = React.useState("");
   const [activeTag, setActiveTag] = React.useState(null);
   const [saveState, setSaveState] = React.useState("rest"); // rest | saving | saved | local
@@ -154,6 +62,8 @@ export default function Screen() {
   const [pane, setPane] = React.useState("list"); // mobile only
   const [creating, setCreating] = React.useState(false);
   const [createError, setCreateError] = React.useState("");
+  const [deleting, setDeleting] = React.useState(false);
+  const [deleteError, setDeleteError] = React.useState("");
 
   const editorRef = React.useRef(null);
   const titleRef = React.useRef(null);
@@ -190,6 +100,76 @@ export default function Screen() {
     return () => window.removeEventListener("keydown", onKey);
   }, [dialog]);
 
+  // AC-011 / AC-012: the notes list always comes from the server, never a local
+  // fixture, so a note created or edited on one device is what this screen shows the
+  // moment this device signs in, refreshes, or reopens the app.
+  const loadNotes = React.useCallback(async () => {
+    setNotesLoading(true);
+    setNotesError("");
+    try {
+      const { data } = await api.GET("/notes");
+      if (!Array.isArray(data)) {
+        setNotesError("we couldn’t load your notes just now. please try again.");
+        setNotes([]);
+        return;
+      }
+      setNotes(
+        data
+          .slice()
+          .sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime())
+          .map((item) => ({
+            id: item.id,
+            title: item.title,
+            content: "",
+            content_text: "",
+            tags: [],
+            created_at: item.updatedAt,
+            last_edited_at: item.updatedAt,
+            detailLoaded: false,
+          })),
+      );
+    } catch {
+      setNotesError("we couldn’t load your notes just now. please try again.");
+      setNotes([]);
+    } finally {
+      setNotesLoading(false);
+    }
+  }, []);
+
+  // AC-012: a note's full content is fetched fresh every time it is opened — first
+  // selection, switching between notes, or reopening the app — so what appears is
+  // whatever was last saved from any device, never a stale local copy.
+  const fetchNoteDetail = React.useCallback(async (id) => {
+    setDetailLoading(true);
+    setDetailError("");
+    try {
+      const { data } = await api.GET("/notes/{id}", { params: { path: { id } } });
+      if (!data) {
+        setDetailError("we couldn’t open this note just now. please try again.");
+        return;
+      }
+      setNotes((ns) =>
+        ns.map((n) =>
+          n.id === id
+            ? {
+                ...n,
+                title: data.title,
+                content: data.content,
+                content_text: stripHtml(data.content),
+                created_at: data.createdAt,
+                last_edited_at: data.updatedAt,
+                detailLoaded: true,
+              }
+            : n,
+        ),
+      );
+    } catch {
+      setDetailError("we couldn’t open this note just now. please try again.");
+    } finally {
+      setDetailLoading(false);
+    }
+  }, []);
+
   // AC-008: before showing notes, confirm the session is still valid. A session that
   // has gone invalid (expired from inactivity, or revoked) is reported by the API as
   // unauthorized, and that sends the visitor back to sign in rather than their notes.
@@ -198,10 +178,14 @@ export default function Screen() {
     (async () => {
       try {
         const { data } = await api.GET("/auth/me");
-        if (!cancelled && !data) {
+        if (cancelled) return;
+        if (!data) {
           clearSessionToken();
           navigate("sign-in");
+          return;
         }
+        setCurrentUser(data);
+        loadNotes();
       } catch {
         // A network hiccup is not a session expiry: stay put and let a retry recover.
       }
@@ -211,6 +195,16 @@ export default function Screen() {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // AC-011: once the list has loaded, open the most recently edited note so the
+  // current version of it is on screen without an extra click.
+  React.useEffect(() => {
+    if (!selectedId && notes.length > 0) {
+      const first = notes[0].id;
+      setSelectedId(first);
+      fetchNoteDetail(first);
+    }
+  }, [notes, selectedId, fetchNoteDetail]);
 
   // AC-007: sign out ends the session immediately. The server call revokes the bearer
   // token; the session is cleared locally and the visitor sent back to sign in either
@@ -247,19 +241,36 @@ export default function Screen() {
     })
     .sort((a, b) => new Date(b.last_edited_at) - new Date(a.last_edited_at));
 
-  const scheduleSave = () => {
+  // AC-015: auto-save sends the note's title and content to the update endpoint a
+  // short moment after a change, so the content is retained on the server and shows
+  // up again the next time this note (or any device) reopens it.
+  const scheduleSave = (id, fields) => {
     setSaveState("saving");
     if (saveTimer.current) clearTimeout(saveTimer.current);
-    saveTimer.current = setTimeout(() => {
-      const stamp = new Date().toISOString();
-      setNotes((ns) => ns.map((n) => (n.id === selectedId ? { ...n, last_edited_at: stamp } : n)));
-      setSaveState(syncStateRef.current === "error" ? "local" : "saved");
+    saveTimer.current = setTimeout(async () => {
+      try {
+        const { data, error } = await api.PATCH("/notes/{id}", {
+          params: { path: { id } },
+          body: { title: fields.title, content: fields.content },
+        });
+        if (error || !data) {
+          setSaveState("local");
+          return;
+        }
+        setNotes((ns) =>
+          ns.map((n) => (n.id === id ? { ...n, last_edited_at: data.updatedAt } : n)),
+        );
+        setSaveState(syncStateRef.current === "error" ? "local" : "saved");
+      } catch {
+        setSaveState("local");
+      }
     }, 900);
   };
 
   const patchNote = (patch) => {
+    const updated = selected ? { ...selected, ...patch } : null;
     setNotes((ns) => ns.map((n) => (n.id === selectedId ? { ...n, ...patch } : n)));
-    scheduleSave();
+    if (updated) scheduleSave(selectedId, { title: updated.title, content: updated.content });
   };
 
   const refreshFormats = () => {
@@ -310,13 +321,13 @@ export default function Screen() {
       }
       const note = {
         id: data.id,
-        user_id: "u-wren",
         title: data.title,
         content: data.content,
         content_text: stripHtml(data.content),
         tags: activeTag ? [activeTag] : [],
         created_at: data.createdAt,
         last_edited_at: data.updatedAt,
+        detailLoaded: true,
       };
       setNotes((ns) => [note, ...ns]);
       setSelectedId(note.id);
@@ -331,20 +342,44 @@ export default function Screen() {
     }
   };
 
+  // AC-012: opening a note always asks the server for its current content, so a note
+  // edited and saved on another device shows that edit here, not whatever this device
+  // last saw.
   const openNote = (id) => {
     if (saveTimer.current) clearTimeout(saveTimer.current);
     setSelectedId(id);
     setSaveState("rest");
     setPane("editor");
+    fetchNoteDetail(id);
   };
 
-  const confirmDelete = () => {
-    const rest = notes.filter((n) => n.id !== selectedId);
-    setNotes(rest);
-    setDialog(null);
-    setSelectedId(rest.length ? rest[0].id : null);
-    setSaveState("rest");
-    setPane("list");
+  // AC-019 / AC-020: deleting a note asks the server to remove it, so once the
+  // confirmation goes through the note is gone from the list here and stays gone the
+  // next time the app loads it from the server.
+  const confirmDelete = async () => {
+    if (deleting || !selectedId) return;
+    setDeleteError("");
+    setDeleting(true);
+    const deletedId = selectedId;
+    try {
+      const { error } = await api.DELETE("/notes/{id}", { params: { path: { id: deletedId } } });
+      if (error) {
+        setDeleteError("we couldn’t delete this note just now. please try again.");
+        return;
+      }
+      const rest = notes.filter((n) => n.id !== deletedId);
+      setNotes(rest);
+      setDialog(null);
+      const nextId = rest.length ? rest[0].id : null;
+      setSelectedId(nextId);
+      setSaveState("rest");
+      setPane("list");
+      if (nextId) fetchNoteDetail(nextId);
+    } catch {
+      setDeleteError("we couldn’t delete this note just now. please try again.");
+    } finally {
+      setDeleting(false);
+    }
   };
 
   const attachTag = (rawName) => {
@@ -457,12 +492,13 @@ export default function Screen() {
             your notes
           </h1>
           <p className="mt-2 text-sm" style={{ color: brand.neutralColor }}>
-            {notes.length === 0
-              ? "a quiet shelf, waiting"
-              : notes.length +
-                (notes.length === 1 ? " note" : " notes") +
-                " · kept privately for " +
-                ACCOUNT_EMAIL}
+            {notesLoading
+              ? ""
+              : notes.length === 0
+                ? "a quiet shelf, waiting"
+                : notes.length +
+                  (notes.length === 1 ? " note" : " notes") +
+                  (currentUser ? " · kept privately for " + currentUser.email : "")}
           </p>
         </div>
 
@@ -665,7 +701,29 @@ export default function Screen() {
             {query.trim() ? " · matching “" + query.trim() + "”" : ""}
           </p>
 
-          {notes.length === 0 ? (
+          {notesLoading ? (
+            <p
+              role="status"
+              className="py-8 text-center text-sm"
+              style={{ color: brand.neutralColor }}
+            >
+              loading your notes…
+            </p>
+          ) : notes.length === 0 && notesError ? (
+            <Empty
+              title="we couldn’t load your notes"
+              description={notesError}
+              action={
+                <Button
+                  onClick={loadNotes}
+                  className={"rounded-full px-5 py-2.5 text-sm " + focusable}
+                  style={{ backgroundColor: INK, color: CREAM, outlineColor: GOLD }}
+                >
+                  try loading notes again
+                </Button>
+              }
+            />
+          ) : notes.length === 0 ? (
             <Empty
               title="nothing written yet"
               description="your notes live only in your account — start with a shopping list, a half-thought, anything at all."
@@ -862,7 +920,10 @@ export default function Screen() {
                   </span>
                   <Button
                     variant="ghost"
-                    onClick={() => setDialog("delete")}
+                    onClick={() => {
+                      setDeleteError("");
+                      setDialog("delete");
+                    }}
                     className={
                       "flex items-center gap-1.5 rounded-full px-3 py-2 text-[13px] " + focusable
                     }
@@ -873,6 +934,30 @@ export default function Screen() {
                   </Button>
                 </div>
               </div>
+
+              {detailLoading && (
+                <p role="status" className="mb-4 text-sm" style={{ color: brand.neutralColor }}>
+                  loading your note…
+                </p>
+              )}
+              {detailError && (
+                <p
+                  role="alert"
+                  className="mb-4 flex items-center gap-2 text-sm"
+                  style={{ color: "#9c4a2f" }}
+                >
+                  <AlertCircle aria-hidden="true" className="h-4 w-4" />
+                  {detailError}
+                  <button
+                    type="button"
+                    onClick={() => fetchNoteDetail(selectedId)}
+                    className={"underline underline-offset-4 " + focusable}
+                    style={{ outlineColor: GOLD, color: "#9c4a2f" }}
+                  >
+                    open this note again
+                  </button>
+                </p>
+              )}
 
               <div className="mb-5">
                 <Label
@@ -1145,9 +1230,14 @@ export default function Screen() {
                   ((selected && selected.title) || "untitled note") +
                   "” goes from every device you have signed in on. we cannot bring it back."
                 : "your notes stay saved to " +
-                  ACCOUNT_EMAIL +
+                  ((currentUser && currentUser.email) || "your account") +
                   " and will be waiting when you sign in again."}
             </p>
+            {dialog === "delete" && deleteError && (
+              <p role="alert" className="mt-3 text-center text-[13px]" style={{ color: "#9c4a2f" }}>
+                {deleteError}
+              </p>
+            )}
             <div className="mt-7 flex flex-col-reverse gap-3 sm:flex-row sm:justify-center">
               <Button
                 ref={dialogBtn}
@@ -1165,6 +1255,8 @@ export default function Screen() {
               </Button>
               <Button
                 onClick={() => (dialog === "delete" ? confirmDelete() : signOut())}
+                disabled={dialog === "delete" && deleting}
+                aria-busy={dialog === "delete" && deleting ? true : undefined}
                 className={"rounded-full px-6 py-3 text-[15px] " + focusable}
                 style={{
                   backgroundColor: dialog === "delete" ? "#9c4a2f" : INK,
@@ -1172,7 +1264,7 @@ export default function Screen() {
                   outlineColor: GOLD,
                 }}
               >
-                {dialog === "delete" ? "delete it" : "sign out"}
+                {dialog === "delete" ? (deleting ? "deleting…" : "delete it") : "sign out"}
               </Button>
             </div>
           </div>

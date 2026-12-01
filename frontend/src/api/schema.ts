@@ -79,7 +79,8 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /** List Notes */
+        get: operations["list_notes_notes_get"];
         put?: never;
         /** Create Note */
         post: operations["create_note_notes_post"];
@@ -87,6 +88,34 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/notes/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Note */
+        get: operations["get_note_notes__id__get"];
+        put?: never;
+        post?: never;
+        /**
+         * Delete Note
+         * @description AC-019 / AC-020: removes one of the signed-in user's own notes; a note owned by
+         *     someone else is answered exactly like a note that does not exist, matching
+         *     GET /notes/{id}.
+         */
+        delete: operations["delete_note_notes__id__delete"];
+        options?: never;
+        head?: never;
+        /**
+         * Update Note
+         * @description AC-015: auto-save updates whichever of title/content was sent, stamps the
+         *     last-edited time, and returns the saved state so the caller can confirm it.
+         */
+        patch: operations["update_note_notes__id__patch"];
         trace?: never;
     };
     "/health": {
@@ -140,6 +169,22 @@ export interface components {
             token: string;
         };
         /**
+         * NoteListItem
+         * @description AC-009: one row of the signed-in user's notes list -- its title and when it was
+         *     last edited, never its content.
+         */
+        NoteListItem: {
+            /** Id */
+            id: string;
+            /** Title */
+            title: string;
+            /**
+             * Updatedat
+             * Format: date-time
+             */
+            updatedAt: string;
+        };
+        /**
          * NoteResponse
          * @description AC-013: an empty note, ready for its title and content to be typed in.
          */
@@ -160,6 +205,16 @@ export interface components {
              * Format: date-time
              */
             updatedAt: string;
+        };
+        /**
+         * NoteUpdateRequest
+         * @description AC-015: auto-save sends only what changed; either field may be left out.
+         */
+        NoteUpdateRequest: {
+            /** Title */
+            title?: string | null;
+            /** Content */
+            content?: string | null;
         };
         /** RegisterRequest */
         RegisterRequest: {
@@ -307,6 +362,40 @@ export interface operations {
             };
         };
     };
+    list_notes_notes_get: {
+        parameters: {
+            query?: {
+                /** @description Keyword full-text search */
+                q?: string | null;
+                /** @description Filter by tag */
+                tag?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NoteListItem"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     create_note_notes_post: {
         parameters: {
             query?: never;
@@ -323,6 +412,122 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["NoteResponse"];
+                };
+            };
+        };
+    };
+    get_note_notes__id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NoteResponse"];
+                };
+            };
+            /** @description Note not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_note_notes__id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Note not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_note_notes__id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NoteUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NoteResponse"];
+                };
+            };
+            /** @description Note not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

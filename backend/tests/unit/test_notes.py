@@ -1,10 +1,11 @@
-"""POST /notes: AC-013, AC-014.
+"""POST /notes: AC-013, AC-014. GET /notes and GET /notes/{id}: AC-009, AC-010.
 
 `client` and `db_session` (tests/conftest.py) share one rolled-back transaction, so a
 note the route creates under `auth_client` is visible to `db_session` in the same test.
 """
 
 import secrets
+from datetime import UTC, datetime
 from uuid import uuid4
 
 from fastapi.testclient import TestClient
@@ -77,3 +78,389 @@ def test_ac014_each_signed_in_user_only_creates_their_own_note(
     assert note_one_record is not None
     assert note_two_record is not None
     assert note_one_record.user_id != note_two_record.user_id
+
+
+def _signed_in(client: TestClient, db_session: Session) -> str:
+    """Creates a fresh user, signs them in, and returns their bearer token."""
+    email = _email()
+    pw = secrets.token_urlsafe(16)
+    ensure_user(db_session, email=email, password=pw, role=USER_ROLE)
+    response = client.post("/auth/login", json={"email": email, "password": pw})
+    assert response.status_code == 200, response.text
+    return response.json()["token"]
+
+
+def test_ac009_lists_only_notes_belonging_to_the_signed_in_user(
+    client: TestClient, db_session: Session
+) -> None:
+    tok_one = _signed_in(client, db_session)
+    tok_two = _signed_in(client, db_session)
+
+    created_one = client.post("/notes", headers={"Authorization": f"Bearer {tok_one}"})
+    assert created_one.status_code == 201, created_one.text
+    created_two = client.post("/notes", headers={"Authorization": f"Bearer {tok_two}"})
+    assert created_two.status_code == 201, created_two.text
+
+    listing_one = client.get("/notes", headers={"Authorization": f"Bearer {tok_one}"})
+    assert listing_one.status_code == 200, listing_one.text
+    ids_one = [note["id"] for note in listing_one.json()]
+    assert created_one.json()["id"] in ids_one
+    assert created_two.json()["id"] not in ids_one
+
+
+def test_ac009_an_account_with_no_notes_sees_an_empty_list(auth_client: TestClient) -> None:
+    response = auth_client.get("/notes")
+
+    assert response.status_code == 200, response.text
+    assert response.json() == []
+
+
+def test_ac010_fetching_another_users_note_is_refused_as_not_found(
+    client: TestClient, db_session: Session
+) -> None:
+    tok_owner = _signed_in(client, db_session)
+    tok_other = _signed_in(client, db_session)
+
+    created = client.post("/notes", headers={"Authorization": f"Bearer {tok_owner}"})
+    assert created.status_code == 201, created.text
+    note_id = created.json()["id"]
+
+    response = client.get(f"/notes/{note_id}", headers={"Authorization": f"Bearer {tok_other}"})
+
+    assert response.status_code == 404, response.text
+
+
+def test_ac010_fetching_a_note_that_does_not_exist_is_also_not_found(
+    auth_client: TestClient,
+) -> None:
+    response = auth_client.get(f"/notes/{uuid4()}")
+
+    assert response.status_code == 404, response.text
+
+
+def test_ac010_the_owner_can_fetch_their_own_note(auth_client: TestClient) -> None:
+    created = auth_client.post("/notes")
+    assert created.status_code == 201, created.text
+    note_id = created.json()["id"]
+
+    response = auth_client.get(f"/notes/{note_id}")
+
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["id"] == note_id
+    assert body["title"] == ""
+    assert body["content"] == ""
+
+
+def test_ac009_a_tag_filter_matches_no_note_until_notes_can_carry_tags(
+    auth_client: TestClient,
+) -> None:
+    created = auth_client.post("/notes")
+    assert created.status_code == 201, created.text
+
+    response = auth_client.get("/notes", params={"tag": "work"})
+
+    assert response.status_code == 200, response.text
+    assert response.json() == []
+
+
+def test_ac009_a_keyword_search_matches_by_title_or_content(
+    auth_client: TestClient, db_session: Session
+) -> None:
+    created = auth_client.post("/notes")
+    assert created.status_code == 201, created.text
+    note_id = created.json()["id"]
+
+    note = db_session.get(Note, note_id)
+    assert note is not None
+    note.title = "Shopping list"
+    note.content = "Buy milk"
+    db_session.flush()
+
+    response = auth_client.get("/notes", params={"q": "shopping"})
+
+    assert response.status_code == 200, response.text
+    ids = [n["id"] for n in response.json()]
+    assert note_id in ids
+
+    miss = auth_client.get("/notes", params={"q": "no-such-keyword"})
+    assert miss.status_code == 200, miss.text
+    assert note_id not in [n["id"] for n in miss.json()]
+
+
+def test_ac011_signing_in_on_another_device_shows_the_current_version_of_a_note(
+    client: TestClient, db_session: Session
+) -> None:
+    """AC-011: a note created or edited on one device is available, current, when the
+    same user signs in from another device (here, a second session/token for the same
+    account, standing in for a second device)."""
+    email = _email()
+    pw = secrets.token_urlsafe(16)
+    ensure_user(db_session, email=email, password=pw, role=USER_ROLE)
+
+    device_a = client.post("/auth/login", json={"email": email, "password": pw})
+    assert device_a.status_code == 200, device_a.text
+    tok_a = device_a.json()["token"]
+
+    created = client.post("/notes", headers={"Authorization": f"Bearer {tok_a}"})
+    assert created.status_code == 201, created.text
+    note_id = created.json()["id"]
+
+    # Edited and saved on device A.
+    note = db_session.get(Note, note_id)
+    assert note is not None
+    note.title = "Trip itinerary"
+    note.content = "Flight at 9am"
+    note.updated_at = datetime.now(UTC)
+    db_session.flush()
+
+    # Signing in on another device (a fresh session for the same account) returns the
+    # current version, not the empty one that existed when it was first created.
+    device_b = client.post("/auth/login", json={"email": email, "password": pw})
+    assert device_b.status_code == 200, device_b.text
+    tok_b = device_b.json()["token"]
+
+    response = client.get(f"/notes/{note_id}", headers={"Authorization": f"Bearer {tok_b}"})
+
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["title"] == "Trip itinerary"
+    assert body["content"] == "Flight at 9am"
+
+
+def test_ac012_reopening_on_another_signed_in_device_shows_the_latest_saved_content(
+    client: TestClient, db_session: Session
+) -> None:
+    """AC-012: once a note is saved on one device, refreshing or reopening the app on
+    another already signed-in device shows the latest saved content, in both the list
+    and the single-note fetch."""
+    email = _email()
+    pw = secrets.token_urlsafe(16)
+    ensure_user(db_session, email=email, password=pw, role=USER_ROLE)
+
+    device_a = client.post("/auth/login", json={"email": email, "password": pw})
+    tok_a = device_a.json()["token"]
+    device_b = client.post("/auth/login", json={"email": email, "password": pw})
+    tok_b = device_b.json()["token"]
+
+    created = client.post("/notes", headers={"Authorization": f"Bearer {tok_a}"})
+    assert created.status_code == 201, created.text
+    note_id = created.json()["id"]
+
+    # Before any edit, device B's first look sees the still-empty note.
+    first_look = client.get("/notes", headers={"Authorization": f"Bearer {tok_b}"})
+    assert first_look.status_code == 200, first_look.text
+    first_item = next(n for n in first_look.json() if n["id"] == note_id)
+    assert first_item["title"] == ""
+
+    # Edited and saved on device A.
+    note = db_session.get(Note, note_id)
+    assert note is not None
+    note.title = "Grocery list"
+    note.content = "Milk, eggs, bread"
+    note.updated_at = datetime.now(UTC)
+    db_session.flush()
+
+    # Reopening the app on device B shows the latest saved content, in the list...
+    second_look = client.get("/notes", headers={"Authorization": f"Bearer {tok_b}"})
+    assert second_look.status_code == 200, second_look.text
+    second_item = next(n for n in second_look.json() if n["id"] == note_id)
+    assert second_item["title"] == "Grocery list"
+    assert second_item["updatedAt"] != first_item["updatedAt"]
+
+    # ...and in the single-note fetch.
+    fetched = client.get(f"/notes/{note_id}", headers={"Authorization": f"Bearer {tok_b}"})
+    assert fetched.status_code == 200, fetched.text
+    assert fetched.json()["title"] == "Grocery list"
+    assert fetched.json()["content"] == "Milk, eggs, bread"
+
+
+def test_ac015_editing_title_and_content_is_retained_when_reopened(
+    auth_client: TestClient,
+) -> None:
+    created = auth_client.post("/notes")
+    assert created.status_code == 201, created.text
+    note_id = created.json()["id"]
+    original_updated_at = created.json()["updatedAt"]
+
+    response = auth_client.patch(
+        f"/notes/{note_id}",
+        json={"title": "Weekly review", "content": "Ship the report"},
+    )
+
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["title"] == "Weekly review"
+    assert body["content"] == "Ship the report"
+    assert body["updatedAt"] != original_updated_at
+
+    reopened = auth_client.get(f"/notes/{note_id}")
+    assert reopened.status_code == 200, reopened.text
+    assert reopened.json()["title"] == "Weekly review"
+    assert reopened.json()["content"] == "Ship the report"
+
+
+def test_ac015_updates_only_the_field_sent(auth_client: TestClient) -> None:
+    created = auth_client.post("/notes")
+    assert created.status_code == 201, created.text
+    note_id = created.json()["id"]
+
+    first = auth_client.patch(f"/notes/{note_id}", json={"title": "Draft title"})
+    assert first.status_code == 200, first.text
+    assert first.json()["title"] == "Draft title"
+    assert first.json()["content"] == ""
+
+    second = auth_client.patch(f"/notes/{note_id}", json={"content": "Draft body"})
+    assert second.status_code == 200, second.text
+    assert second.json()["title"] == "Draft title"
+    assert second.json()["content"] == "Draft body"
+
+
+def test_ac015_editing_another_users_note_is_refused_as_not_found(
+    client: TestClient, db_session: Session
+) -> None:
+    tok_owner = _signed_in(client, db_session)
+    tok_other = _signed_in(client, db_session)
+
+    created = client.post("/notes", headers={"Authorization": f"Bearer {tok_owner}"})
+    assert created.status_code == 201, created.text
+    note_id = created.json()["id"]
+
+    response = client.patch(
+        f"/notes/{note_id}",
+        json={"title": "Hijacked"},
+        headers={"Authorization": f"Bearer {tok_other}"},
+    )
+
+    assert response.status_code == 404, response.text
+
+
+def test_ac015_editing_a_note_that_does_not_exist_is_also_not_found(
+    auth_client: TestClient,
+) -> None:
+    response = auth_client.patch(f"/notes/{uuid4()}", json={"title": "Nope"})
+
+    assert response.status_code == 404, response.text
+
+
+def test_ac011_a_note_belonging_to_another_users_account_is_never_shown_as_current(
+    client: TestClient, db_session: Session
+) -> None:
+    """NFR-005 for AC-011: "available on another device" only ever means the signed-in
+    user's own devices -- a direct reference to another user's note still 404s."""
+    tok_owner = _signed_in(client, db_session)
+    tok_other = _signed_in(client, db_session)
+
+    created = client.post("/notes", headers={"Authorization": f"Bearer {tok_owner}"})
+    assert created.status_code == 201, created.text
+    note_id = created.json()["id"]
+
+    note = db_session.get(Note, note_id)
+    assert note is not None
+    note.title = "Owner's private note"
+    note.updated_at = datetime.now(UTC)
+    db_session.flush()
+
+    response = client.get(f"/notes/{note_id}", headers={"Authorization": f"Bearer {tok_other}"})
+
+    assert response.status_code == 404, response.text
+
+
+def test_ac019_deleting_a_note_removes_it_from_the_list(
+    auth_client: TestClient, db_session: Session
+) -> None:
+    created = auth_client.post("/notes")
+    assert created.status_code == 201, created.text
+    note_id = created.json()["id"]
+
+    response = auth_client.delete(f"/notes/{note_id}")
+
+    assert response.status_code == 204, response.text
+    assert db_session.get(Note, note_id) is None
+    listing = auth_client.get("/notes")
+    assert listing.status_code == 200, listing.text
+    assert note_id not in [note["id"] for note in listing.json()]
+
+
+def test_ac020_deleted_note_no_longer_appears_after_reopening(auth_client: TestClient) -> None:
+    created = auth_client.post("/notes")
+    assert created.status_code == 201, created.text
+    note_id = created.json()["id"]
+
+    delete_response = auth_client.delete(f"/notes/{note_id}")
+    assert delete_response.status_code == 204, delete_response.text
+
+    # "Reopening the app" simply means fetching the note again: it is gone.
+    fetch_response = auth_client.get(f"/notes/{note_id}")
+    assert fetch_response.status_code == 404, fetch_response.text
+
+
+def test_ac019_deleting_another_users_note_is_refused_as_not_found(
+    client: TestClient, db_session: Session
+) -> None:
+    tok_owner = _signed_in(client, db_session)
+    tok_other = _signed_in(client, db_session)
+
+    created = client.post("/notes", headers={"Authorization": f"Bearer {tok_owner}"})
+    assert created.status_code == 201, created.text
+    note_id = created.json()["id"]
+
+    response = client.delete(f"/notes/{note_id}", headers={"Authorization": f"Bearer {tok_other}"})
+
+    assert response.status_code == 404, response.text
+    assert db_session.get(Note, note_id) is not None
+
+
+def test_ac019_deleting_a_note_that_does_not_exist_is_also_not_found(
+    auth_client: TestClient,
+) -> None:
+    response = auth_client.delete(f"/notes/{uuid4()}")
+
+    assert response.status_code == 404, response.text
+
+
+def test_ac021_each_note_in_the_list_shows_its_title_and_last_edited_time(
+    auth_client: TestClient, db_session: Session
+) -> None:
+    created = auth_client.post("/notes")
+    assert created.status_code == 201, created.text
+    note_id = created.json()["id"]
+
+    note = db_session.get(Note, note_id)
+    assert note is not None
+    note.title = "Weekend plans"
+    db_session.flush()
+
+    response = auth_client.get("/notes")
+
+    assert response.status_code == 200, response.text
+    item = next(n for n in response.json() if n["id"] == note_id)
+    assert item["title"] == "Weekend plans"
+    assert item["updatedAt"]
+    assert "content" not in item
+
+
+def test_ac022_editing_a_note_updates_its_last_edited_time_in_the_list(
+    auth_client: TestClient,
+) -> None:
+    created = auth_client.post("/notes")
+    assert created.status_code == 201, created.text
+    note_id = created.json()["id"]
+
+    before = next(n for n in auth_client.get("/notes").json() if n["id"] == note_id)
+
+    edited = auth_client.patch(f"/notes/{note_id}", json={"title": "Updated title"})
+    assert edited.status_code == 200, edited.text
+
+    after = next(n for n in auth_client.get("/notes").json() if n["id"] == note_id)
+
+    assert after["title"] == "Updated title"
+    assert after["updatedAt"] != before["updatedAt"]
+    assert datetime.fromisoformat(after["updatedAt"]) > datetime.fromisoformat(before["updatedAt"])
+
+
+def test_ac023_no_notes_yet_the_list_is_empty(auth_client: TestClient) -> None:
+    response = auth_client.get("/notes")
+
+    assert response.status_code == 200, response.text
+    assert response.json() == []
