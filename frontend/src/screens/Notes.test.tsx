@@ -909,6 +909,178 @@ describe("Notes screen", () => {
     expect(await screen.findByText("saved just now")).toBeInTheDocument();
   });
 
+  it("[AC-024] applying bold, a heading or a list to selected text shows the formatting in the editor", async () => {
+    mockApi({
+      notes: {
+        data: [{ id: "n-1", title: "levain notes", updatedAt: "2026-11-30T08:00:00" }],
+        response: { status: 200 },
+      },
+      detail: {
+        "n-1": {
+          data: {
+            id: "n-1",
+            title: "levain notes",
+            content: "<p>hello</p>",
+            createdAt: "2026-11-20T08:00:00",
+            updatedAt: "2026-11-30T08:00:00",
+          },
+          response: { status: 200 },
+        },
+      },
+    });
+    (api.PATCH as ReturnType<typeof vi.fn>).mockResolvedValue({
+      data: {
+        id: "n-1",
+        title: "levain notes",
+        content: "<p>hello</p>",
+        createdAt: "2026-11-20T08:00:00",
+        updatedAt: "2026-11-30T09:24:00",
+      },
+      response: { status: 200 },
+    });
+
+    // jsdom does not implement these rich-text commands; stand in for the browser's
+    // own selection-formatting behaviour so the toolbar's toggled state can be read
+    // back the same way the component reads it.
+    const toggled = { bold: false, ul: false, ol: false, h3: false };
+    const execCommand = vi.fn((cmd: string, _ui: boolean, value?: string) => {
+      if (cmd === "bold") toggled.bold = !toggled.bold;
+      if (cmd === "insertUnorderedList") toggled.ul = !toggled.ul;
+      if (cmd === "insertOrderedList") toggled.ol = !toggled.ol;
+      if (cmd === "formatBlock") toggled.h3 = value === "<h3>";
+      return true;
+    });
+    document.execCommand = execCommand;
+    document.queryCommandState = vi.fn(
+      (cmd: string) =>
+        (cmd === "bold" && toggled.bold) ||
+        (cmd === "insertUnorderedList" && toggled.ul) ||
+        (cmd === "insertOrderedList" && toggled.ol),
+    );
+    document.queryCommandValue = vi.fn(() => (toggled.h3 ? "H3" : "P"));
+
+    renderScreen();
+    await screen.findByRole("textbox", { name: "note" });
+
+    const toolbar = screen.getByRole("toolbar", { name: "text formatting" });
+    const user = userEvent.setup();
+
+    await user.click(within(toolbar).getByRole("button", { name: "bold" }));
+    expect(execCommand).toHaveBeenCalledWith("bold", false, undefined);
+    expect(within(toolbar).getByRole("button", { name: "bold" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+
+    await user.click(within(toolbar).getByRole("button", { name: "heading" }));
+    expect(execCommand).toHaveBeenCalledWith("formatBlock", false, "<h3>");
+    expect(within(toolbar).getByRole("button", { name: "heading" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+
+    await user.click(within(toolbar).getByRole("button", { name: "bullets" }));
+    expect(execCommand).toHaveBeenCalledWith("insertUnorderedList", false, undefined);
+    expect(within(toolbar).getByRole("button", { name: "bullets" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+  });
+
+  it("[AC-026] offers no image or attachment option alongside the formatting controls", async () => {
+    mockApi({
+      notes: {
+        data: [{ id: "n-1", title: "levain notes", updatedAt: "2026-11-30T08:00:00" }],
+        response: { status: 200 },
+      },
+      detail: {
+        "n-1": {
+          data: {
+            id: "n-1",
+            title: "levain notes",
+            content: "<p>hello</p>",
+            createdAt: "2026-11-20T08:00:00",
+            updatedAt: "2026-11-30T08:00:00",
+          },
+          response: { status: 200 },
+        },
+      },
+    });
+    renderScreen();
+    await screen.findByRole("textbox", { name: "note" });
+
+    const toolbar = screen.getByRole("toolbar", { name: "text formatting" });
+    expect(
+      within(toolbar).queryByRole("button", { name: /image|attach|file/i }),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/image|attachment|file/i)).not.toBeInTheDocument();
+    expect(document.querySelector('input[type="file"]')).not.toBeInTheDocument();
+  });
+
+  it("[AC-025] bold, list and heading formatting is preserved after the note is saved, closed and reopened", async () => {
+    const detail: Record<string, unknown> = {
+      "n-1": {
+        data: {
+          id: "n-1",
+          title: "first note",
+          content: "<p>plain content</p>",
+          createdAt: "2026-11-20T08:00:00",
+          updatedAt: "2026-11-30T08:00:00",
+        },
+        response: { status: 200 },
+      },
+    };
+    mockApi({
+      notes: {
+        data: [{ id: "n-1", title: "first note", updatedAt: "2026-11-30T08:00:00" }],
+        response: { status: 200 },
+      },
+      detail,
+    });
+    (api.PATCH as ReturnType<typeof vi.fn>).mockImplementation((_path: string, options: any) => {
+      // The server retains exactly the HTML it was sent, so saved bold/list/heading
+      // markup is what comes back when the note is fetched again.
+      detail["n-1"] = {
+        data: {
+          id: "n-1",
+          title: "first note",
+          content: options.body.content,
+          createdAt: "2026-11-20T08:00:00",
+          updatedAt: "2026-11-30T09:24:00",
+        },
+        response: { status: 200 },
+      };
+      return Promise.resolve(detail["n-1"]);
+    });
+    const { unmount } = render(
+      <MemoryRouter>
+        <Screen />
+      </MemoryRouter>,
+    );
+
+    const editor = await screen.findByRole("textbox", { name: "note" });
+    await waitFor(() => expect(editor).toHaveTextContent("plain content"));
+
+    const formattedHtml =
+      "<h3>a heading</h3><p><strong>bold text</strong></p><ul><li>a list item</li></ul>";
+    await act(async () => {
+      editor.innerHTML = formattedHtml;
+      editor.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+
+    await waitFor(() => expect(api.PATCH).toHaveBeenCalled(), { timeout: 2000 });
+
+    unmount();
+    renderScreen();
+
+    const reopened = await screen.findByRole("textbox", { name: "note" });
+    await waitFor(() => {
+      expect(reopened.querySelector("h3")).toHaveTextContent("a heading");
+      expect(reopened.querySelector("strong")).toHaveTextContent("bold text");
+      expect(reopened.querySelector("ul li")).toHaveTextContent("a list item");
+    });
+  });
+
   it("[AC-019] shows an error and keeps the note when deletion fails", async () => {
     mockApi({
       notes: {

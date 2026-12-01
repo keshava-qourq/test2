@@ -8,6 +8,7 @@ import { brand } from "@/lib/brand";
 import { useNavigate } from "@/lib/navigate";
 import { api } from "@/api/client";
 import { clearSessionToken } from "@/lib/api";
+import { FORMAT_CONTROLS, readFormatState, applyFormat, EMPTY_FORMAT_STATE } from "@/lib/richtext";
 
 const { Button, Input, Label, Badge, Empty } = UI;
 
@@ -58,7 +59,7 @@ export default function Screen() {
   const [dialog, setDialog] = React.useState(null); // null | 'delete' | 'signout'
   const [tagDraft, setTagDraft] = React.useState("");
   const [tagError, setTagError] = React.useState("");
-  const [formats, setFormats] = React.useState({ bold: false, h3: false, ul: false, ol: false });
+  const [formats, setFormats] = React.useState(EMPTY_FORMAT_STATE);
   const [pane, setPane] = React.useState("list"); // mobile only
   const [creating, setCreating] = React.useState(false);
   const [createError, setCreateError] = React.useState("");
@@ -274,17 +275,7 @@ export default function Screen() {
   };
 
   const refreshFormats = () => {
-    try {
-      const block = (document.queryCommandValue("formatBlock") || "").toLowerCase();
-      setFormats({
-        bold: document.queryCommandState("bold"),
-        ul: document.queryCommandState("insertUnorderedList"),
-        ol: document.queryCommandState("insertOrderedList"),
-        h3: block.indexOf("h3") !== -1,
-      });
-    } catch (e) {
-      /* selection not in editor */
-    }
+    setFormats(readFormatState());
   };
 
   const pullEditor = () => {
@@ -294,14 +285,9 @@ export default function Screen() {
     refreshFormats();
   };
 
-  const exec = (cmd, value) => {
+  const exec = (control) => {
     if (!editorRef.current) return;
-    editorRef.current.focus();
-    try {
-      document.execCommand(cmd, false, value);
-    } catch (e) {
-      /* no-op */
-    }
+    applyFormat(editorRef.current, control, formats);
     pullEditor();
   };
 
@@ -991,45 +977,28 @@ export default function Screen() {
                 className="mb-4 flex flex-wrap items-center gap-2 rounded-full px-2 py-2"
                 style={{ backgroundColor: tint(0.05) }}
               >
-                {[
-                  { key: "bold", label: "bold", on: formats.bold, run: () => exec("bold") },
-                  {
-                    key: "h3",
-                    label: "heading",
-                    on: formats.h3,
-                    run: () => exec("formatBlock", formats.h3 ? "<p>" : "<h3>"),
-                  },
-                  {
-                    key: "ul",
-                    label: "bullets",
-                    on: formats.ul,
-                    run: () => exec("insertUnorderedList"),
-                  },
-                  {
-                    key: "ol",
-                    label: "numbers",
-                    on: formats.ol,
-                    run: () => exec("insertOrderedList"),
-                  },
-                ].map((b) => (
-                  <button
-                    key={b.key}
-                    type="button"
-                    aria-pressed={b.on}
-                    onMouseDown={(e) => e.preventDefault()}
-                    onClick={b.run}
-                    className={"rounded-full px-4 py-2 text-[13px] " + focusable}
-                    style={{
-                      backgroundColor: b.on ? INK : "transparent",
-                      color: b.on ? CREAM : INK,
-                      fontWeight: b.key === "bold" ? 700 : 500,
-                      outlineColor: GOLD,
-                      boxShadow: b.on ? "inset 0 0 0 2px " + GOLD : "none",
-                    }}
-                  >
-                    {b.label}
-                  </button>
-                ))}
+                {FORMAT_CONTROLS.map((control) => {
+                  const on = formats[control.key];
+                  return (
+                    <button
+                      key={control.key}
+                      type="button"
+                      aria-pressed={on}
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={() => exec(control)}
+                      className={"rounded-full px-4 py-2 text-[13px] " + focusable}
+                      style={{
+                        backgroundColor: on ? INK : "transparent",
+                        color: on ? CREAM : INK,
+                        fontWeight: control.key === "bold" ? 700 : 500,
+                        outlineColor: GOLD,
+                        boxShadow: on ? "inset 0 0 0 2px " + GOLD : "none",
+                      }}
+                    >
+                      {control.label}
+                    </button>
+                  );
+                })}
                 <span className="ml-auto pr-3 text-[12px]" style={{ color: brand.neutralColor }}>
                   ⌘B works too
                 </span>

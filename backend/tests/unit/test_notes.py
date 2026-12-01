@@ -545,3 +545,84 @@ def test_ac018_each_auto_save_advances_the_last_edited_time(
         first.json()["updatedAt"]
     )
     assert second.json()["saveState"] == "saved"
+
+
+def test_ac025_bold_list_and_heading_markup_is_preserved_through_save_and_reopen(
+    auth_client: TestClient,
+) -> None:
+    """AC-025: the bold, list and heading markup applied in the editor is stored and
+    returned unchanged, so reopening the note shows the same formatting."""
+    created = auth_client.post("/notes")
+    assert created.status_code == 201, created.text
+    note_id = created.json()["id"]
+
+    rich_content = (
+        "<h1>Weekly plan</h1>"
+        "<p><strong>Bold intro</strong></p>"
+        "<ul><li>First item</li><li>Second item</li></ul>"
+    )
+
+    saved = auth_client.patch(f"/notes/{note_id}", json={"content": rich_content})
+    assert saved.status_code == 200, saved.text
+    assert saved.json()["content"] == rich_content
+
+    reopened = auth_client.get(f"/notes/{note_id}")
+    assert reopened.status_code == 200, reopened.text
+    assert reopened.json()["content"] == rich_content
+
+
+def test_ac025_formatting_round_trips_through_a_fresh_session(
+    client: TestClient, db_session: Session
+) -> None:
+    """AC-025: closing and reopening a note -- even from a new signed-in session --
+    keeps the formatting as it was saved."""
+    tok = _signed_in(client, db_session)
+    headers = {"Authorization": f"Bearer {tok}"}
+    created = client.post("/notes", headers=headers)
+    assert created.status_code == 201, created.text
+    note_id = created.json()["id"]
+
+    rich_content = "<h2>Heading</h2><ol><li>Step one</li></ol><p><strong>Done</strong></p>"
+    saved = client.patch(f"/notes/{note_id}", json={"content": rich_content}, headers=headers)
+    assert saved.status_code == 200, saved.text
+
+    reopened = client.get(f"/notes/{note_id}", headers=headers)
+    assert reopened.status_code == 200, reopened.text
+    assert reopened.json()["content"] == rich_content
+
+
+def test_ac026_the_note_schemas_offer_no_attachment_field(auth_client: TestClient) -> None:
+    """AC-026: attachments are not supported, so no attachment-related field is part of
+    the note's request or response shape."""
+    created = auth_client.post("/notes")
+    assert created.status_code == 201, created.text
+    note_id = created.json()["id"]
+
+    for field in ("attachments", "attachmentUrl", "attachmentIds", "files", "images"):
+        assert field not in created.json()
+
+    response = auth_client.get(f"/notes/{note_id}")
+    assert response.status_code == 200, response.text
+    for field in ("attachments", "attachmentUrl", "attachmentIds", "files", "images"):
+        assert field not in response.json()
+
+
+def test_ac026_sending_an_attachment_field_is_ignored_not_stored(
+    auth_client: TestClient,
+) -> None:
+    """AC-026: an attempt to attach a file has nothing to take effect on -- the field is
+    simply not part of the saved note."""
+    created = auth_client.post("/notes")
+    assert created.status_code == 201, created.text
+    note_id = created.json()["id"]
+
+    response = auth_client.patch(
+        f"/notes/{note_id}",
+        json={"content": "Body text", "attachmentUrl": "https://example.com/file.png"},
+    )
+
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["content"] == "Body text"
+    assert "attachmentUrl" not in body
+    assert "attachments" not in body
