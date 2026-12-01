@@ -56,3 +56,11 @@ NOTE_NOT_FOUND = ErrorCode(
     status.HTTP_404_NOT_FOUND,
     "Note not found.",
 )
+
+# AC-031: removing a tag that is not currently attached to the note (whether the tag
+# does not exist at all, or simply is not one of this note's tags) is refused the same
+# way, so this never confirms another user's tag by its id.
+TAG_NOT_FOUND = ErrorCode(
+    status.HTTP_404_NOT_FOUND,
+    "Tag not found on this note.",
+)

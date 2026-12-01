@@ -59,6 +59,8 @@ export default function Screen() {
   const [dialog, setDialog] = React.useState(null); // null | 'delete' | 'signout'
   const [tagDraft, setTagDraft] = React.useState("");
   const [tagError, setTagError] = React.useState("");
+  const [tagSaving, setTagSaving] = React.useState(false);
+  const [tagRemovingId, setTagRemovingId] = React.useState(null);
   const [formats, setFormats] = React.useState(EMPTY_FORMAT_STATE);
   const [pane, setPane] = React.useState("list"); // mobile only
   const [creating, setCreating] = React.useState(false);
@@ -72,6 +74,7 @@ export default function Screen() {
   const syncTimer = React.useRef(null);
   const searchTimer = React.useRef(null);
   const firstSearch = React.useRef(true);
+  const firstTagFilter = React.useRef(true);
   const syncAttempts = React.useRef(0);
   const syncStateRef = React.useRef("stale");
   const focusNew = React.useRef(false);
@@ -110,11 +113,20 @@ export default function Screen() {
   // AC-027 / AC-029: an optional keyword is forwarded as the `q` query param, so the
   // server returns only the notes whose title or content match it; no keyword (the
   // search box cleared) asks for the full list again.
-  const loadNotes = React.useCallback(async (q) => {
+  // AC-032 / AC-033: an optional tag name is forwarded as the `tag` query param, so the
+  // server returns only the notes carrying that tag; no tag (the filter cleared) asks
+  // for the full list again.
+  const loadNotes = React.useCallback(async (q, tag) => {
     setNotesLoading(true);
     setNotesError("");
     try {
-      const { data } = await api.GET("/notes", q ? { params: { query: { q } } } : undefined);
+      const query = {};
+      if (q) query.q = q;
+      if (tag) query.tag = tag;
+      const { data } = await api.GET(
+        "/notes",
+        Object.keys(query).length ? { params: { query } } : undefined,
+      );
       if (!Array.isArray(data)) {
         setNotesError("we couldn’t load your notes just now. please try again.");
         setNotes([]);
@@ -177,6 +189,18 @@ export default function Screen() {
     }
   }, []);
 
+  // AC-030: the signed-in user's own tags, loaded once so they are ready to reuse when
+  // adding a tag to any note.
+  const loadTags = React.useCallback(async () => {
+    try {
+      const { data } = await api.GET("/tags");
+      if (Array.isArray(data)) setTags(data);
+    } catch {
+      // Tags are a convenience list to pick from again; a failed fetch just leaves it
+      // empty and a new tag can still be typed and created on a note.
+    }
+  }, []);
+
   // AC-008: before showing notes, confirm the session is still valid. A session that
   // has gone invalid (expired from inactivity, or revoked) is reported by the API as
   // unauthorized, and that sends the visitor back to sign in rather than their notes.
@@ -193,6 +217,7 @@ export default function Screen() {
         }
         setCurrentUser(data);
         loadNotes();
+        loadTags();
       } catch {
         // A network hiccup is not a session expiry: stay put and let a retry recover.
       }
@@ -225,12 +250,25 @@ export default function Screen() {
     if (searchTimer.current) clearTimeout(searchTimer.current);
     const q = query.trim();
     searchTimer.current = setTimeout(() => {
-      loadNotes(q || undefined);
+      loadNotes(q || undefined, activeTag ? tagName(activeTag) : undefined);
     }, 350);
     return () => {
       if (searchTimer.current) clearTimeout(searchTimer.current);
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [query, loadNotes]);
+
+  // AC-032: selecting a tag re-asks the server for only the notes carrying it.
+  // AC-033: clearing the filter (back to "all") re-asks with no tag, the full list
+  // again.
+  React.useEffect(() => {
+    if (firstTagFilter.current) {
+      firstTagFilter.current = false;
+      return;
+    }
+    loadNotes(query.trim() || undefined, activeTag ? tagName(activeTag) : undefined);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeTag]);
 
   // AC-007: sign out ends the session immediately. The server call revokes the bearer
   // token; the session is cleared locally and the visitor sent back to sign in either
@@ -255,12 +293,12 @@ export default function Screen() {
 
   const countFor = (tagId) => notes.filter((n) => n.tags.indexOf(tagId) !== -1).length;
 
-  // The keyword search itself is run by the server (loadNotes sends it as `q`), so
-  // `notes` already holds only the matching notes; only the tag filter is applied here.
+  // Both the keyword search and the tag filter are run by the server (loadNotes sends
+  // them as `q` and `tag`), so `notes` already holds only the matching notes.
   const isSearching = query.trim().length > 0;
 
   const visible = notes
-    .filter((n) => (activeTag ? n.tags.indexOf(activeTag) !== -1 : true))
+    .slice()
     .sort((a, b) => new Date(b.last_edited_at) - new Date(a.last_edited_at));
 
   // AC-015: auto-save sends the note's title and content to the update endpoint a
@@ -389,7 +427,10 @@ export default function Screen() {
     }
   };
 
-  const attachTag = (rawName) => {
+  // AC-030: adding a new tag of the signed-in user's own naming attaches it to the note
+  // being viewed or edited, through the API, and the tag becomes available to apply to
+  // other notes (it is added to the shared tags list too).
+  const attachTag = async (rawName) => {
     const name = rawName.trim().toLowerCase();
     if (!name) {
       setTagError("give the tag a name first");
@@ -399,27 +440,58 @@ export default function Screen() {
       setTagError("tags work best under 24 characters");
       return;
     }
-    let tag = tags.find((t) => t.name === name);
-    if (!tag) {
-      tag = {
-        id: "t-" + name.replace(/[^a-z0-9]+/g, "-") + "-" + Math.floor(Math.random() * 900),
-        name,
-      };
-      setTags((ts) => [...ts, tag]);
-    }
-    if (selected && selected.tags.indexOf(tag.id) !== -1) {
+    if (!selected) return;
+    if (selected.tags.map(tagName).indexOf(name) !== -1) {
       setTagError("“" + name + "” is already on this note");
       return;
     }
     setTagError("");
-    setTagDraft("");
-    patchNote({ tags: selected ? [...selected.tags, tag.id] : [tag.id] });
+    setTagSaving(true);
+    const noteId = selected.id;
+    try {
+      const { data, error } = await api.POST("/notes/{id}/tags", {
+        params: { path: { id: noteId } },
+        body: { name },
+      });
+      if (error || !data) {
+        setTagError("we couldn’t add that tag just now. please try again.");
+        return;
+      }
+      setTags((ts) => (ts.some((t) => t.id === data.id) ? ts : [...ts, data]));
+      setTagDraft("");
+      setNotes((ns) => ns.map((n) => (n.id === noteId ? { ...n, tags: [...n.tags, data.id] } : n)));
+    } catch {
+      setTagError("we couldn’t add that tag just now. please try again.");
+    } finally {
+      setTagSaving(false);
+    }
   };
 
-  const removeTag = (tagId) => {
+  // AC-031: removing a tag from the note asks the API to detach it, so once it
+  // succeeds the tag is no longer associated with this note here (the tag itself, and
+  // its attachment to any other note, is untouched).
+  const removeTag = async (tagId) => {
     if (!selected) return;
-    patchNote({ tags: selected.tags.filter((t) => t !== tagId) });
-    if (activeTag === tagId && countFor(tagId) <= 1) setActiveTag(null);
+    setTagError("");
+    setTagRemovingId(tagId);
+    const noteId = selected.id;
+    try {
+      const { error } = await api.DELETE("/notes/{id}/tags/{tag_id}", {
+        params: { path: { id: noteId, tag_id: tagId } },
+      });
+      if (error) {
+        setTagError("we couldn’t remove that tag just now. please try again.");
+        return;
+      }
+      setNotes((ns) =>
+        ns.map((n) => (n.id === noteId ? { ...n, tags: n.tags.filter((t) => t !== tagId) } : n)),
+      );
+      if (activeTag === tagId && countFor(tagId) <= 1) setActiveTag(null);
+    } catch {
+      setTagError("we couldn’t remove that tag just now. please try again.");
+    } finally {
+      setTagRemovingId(null);
+    }
   };
 
   const runSync = () => {
@@ -722,7 +794,9 @@ export default function Screen() {
               description={notesError}
               action={
                 <Button
-                  onClick={() => loadNotes(query.trim() || undefined)}
+                  onClick={() =>
+                    loadNotes(query.trim() || undefined, activeTag ? tagName(activeTag) : undefined)
+                  }
                   className={"rounded-full px-5 py-2.5 text-sm " + focusable}
                   style={{ backgroundColor: INK, color: CREAM, outlineColor: GOLD }}
                 >
@@ -1093,6 +1167,8 @@ export default function Screen() {
                       <button
                         type="button"
                         onClick={() => removeTag(tid)}
+                        disabled={tagRemovingId === tid}
+                        aria-busy={tagRemovingId === tid || undefined}
                         aria-label={"remove tag " + tagName(tid) + " from this note"}
                         className={
                           "flex h-7 w-7 items-center justify-center rounded-full " + focusable
@@ -1142,10 +1218,12 @@ export default function Screen() {
                   </div>
                   <Button
                     type="submit"
+                    disabled={tagSaving}
+                    aria-busy={tagSaving || undefined}
                     className={"rounded-full px-5 py-2.5 text-sm " + focusable}
                     style={{ backgroundColor: tint(0.1), color: INK, outlineColor: GOLD }}
                   >
-                    add tag
+                    {tagSaving ? "adding tag…" : "add tag"}
                   </Button>
                 </form>
                 {tagError && (

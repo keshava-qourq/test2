@@ -1252,4 +1252,390 @@ describe("Notes screen", () => {
       { timeout: 2000 },
     );
   });
+
+  it("[AC-032] selecting a tag to filter by lists only the notes carrying it", async () => {
+    const fullList = [
+      { id: "n-1", title: "levain notes", updatedAt: "2026-11-30T08:00:00" },
+      { id: "n-2", title: "landlord letter", updatedAt: "2026-11-29T08:00:00" },
+    ];
+    (api.GET as ReturnType<typeof vi.fn>).mockImplementation((path: string, options?: any) => {
+      if (path === "/auth/me")
+        return Promise.resolve({ data: CURRENT_USER, response: { status: 200 } });
+      if (path === "/tags")
+        return Promise.resolve({
+          data: [{ id: "t-cook", name: "cooking" }],
+          response: { status: 200 },
+        });
+      if (path === "/notes") {
+        const tag = options?.params?.query?.tag;
+        if (tag === "cooking")
+          return Promise.resolve({ data: [fullList[0]], response: { status: 200 } });
+        return Promise.resolve({ data: fullList, response: { status: 200 } });
+      }
+      if (path === "/notes/{id}")
+        return Promise.resolve({
+          data: {
+            id: options?.params?.path?.id,
+            title: "levain notes",
+            content: "<p>hello</p>",
+            createdAt: "2026-11-20T08:00:00",
+            updatedAt: "2026-11-30T08:00:00",
+          },
+          response: { status: 200 },
+        });
+      return Promise.resolve({ data: undefined });
+    });
+    renderScreen();
+
+    const list = await screen.findByRole("list");
+    expect(within(list).getByText("landlord letter")).toBeInTheDocument();
+
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: /^cooking/ }));
+
+    await waitFor(() => {
+      expect(api.GET).toHaveBeenCalledWith("/notes", { params: { query: { tag: "cooking" } } });
+    });
+    await waitFor(() => {
+      const filtered = screen.getByRole("list");
+      expect(within(filtered).getByText("levain notes")).toBeInTheDocument();
+      expect(within(filtered).queryByText("landlord letter")).not.toBeInTheDocument();
+    });
+  });
+
+  it("[AC-033] clearing the tag filter shows the full notes list again", async () => {
+    const fullList = [
+      { id: "n-1", title: "levain notes", updatedAt: "2026-11-30T08:00:00" },
+      { id: "n-2", title: "landlord letter", updatedAt: "2026-11-29T08:00:00" },
+    ];
+    (api.GET as ReturnType<typeof vi.fn>).mockImplementation((path: string, options?: any) => {
+      if (path === "/auth/me")
+        return Promise.resolve({ data: CURRENT_USER, response: { status: 200 } });
+      if (path === "/tags")
+        return Promise.resolve({
+          data: [{ id: "t-cook", name: "cooking" }],
+          response: { status: 200 },
+        });
+      if (path === "/notes") {
+        const tag = options?.params?.query?.tag;
+        if (tag === "cooking")
+          return Promise.resolve({ data: [fullList[0]], response: { status: 200 } });
+        return Promise.resolve({ data: fullList, response: { status: 200 } });
+      }
+      if (path === "/notes/{id}")
+        return Promise.resolve({
+          data: {
+            id: options?.params?.path?.id,
+            title: "levain notes",
+            content: "<p>hello</p>",
+            createdAt: "2026-11-20T08:00:00",
+            updatedAt: "2026-11-30T08:00:00",
+          },
+          response: { status: 200 },
+        });
+      return Promise.resolve({ data: undefined });
+    });
+    renderScreen();
+
+    await screen.findByRole("list");
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: /^cooking/ }));
+
+    await waitFor(() => {
+      const filtered = screen.getByRole("list");
+      expect(within(filtered).queryByText("landlord letter")).not.toBeInTheDocument();
+    });
+
+    await user.click(screen.getByRole("button", { name: /^all · \d+$/ }));
+
+    await waitFor(() => {
+      expect(api.GET).toHaveBeenCalledWith("/notes", undefined);
+    });
+    await waitFor(() => {
+      const restored = screen.getByRole("list");
+      expect(within(restored).getByText("levain notes")).toBeInTheDocument();
+      expect(within(restored).getByText("landlord letter")).toBeInTheDocument();
+    });
+  });
+
+  it("[AC-030] adding a new tag attaches it to the note and offers it for other notes", async () => {
+    mockApi({
+      notes: {
+        data: [{ id: "n-1", title: "levain notes", updatedAt: "2026-11-30T08:00:00" }],
+        response: { status: 200 },
+      },
+      detail: {
+        "n-1": {
+          data: {
+            id: "n-1",
+            title: "levain notes",
+            content: "<p>hello</p>",
+            createdAt: "2026-11-20T08:00:00",
+            updatedAt: "2026-11-30T08:00:00",
+          },
+          response: { status: 200 },
+        },
+      },
+    });
+    (api.POST as ReturnType<typeof vi.fn>).mockResolvedValueOnce({
+      data: { id: "t-baking", name: "baking" },
+      response: { status: 201 },
+    });
+    renderScreen();
+
+    await screen.findByRole("textbox", { name: "note" });
+    const user = userEvent.setup();
+    await user.type(screen.getByLabelText("add a tag"), "baking");
+    await user.click(screen.getByRole("button", { name: "add tag" }));
+
+    await waitFor(() =>
+      expect(api.POST).toHaveBeenCalledWith("/notes/{id}/tags", {
+        params: { path: { id: "n-1" } },
+        body: { name: "baking" },
+      }),
+    );
+    expect(
+      await screen.findByRole("button", { name: "remove tag baking from this note" }),
+    ).toBeInTheDocument();
+    expect(screen.getByLabelText("add a tag")).toHaveValue("");
+  });
+
+  it("[AC-030] shows a message when a new tag cannot be attached", async () => {
+    mockApi({
+      notes: {
+        data: [{ id: "n-1", title: "levain notes", updatedAt: "2026-11-30T08:00:00" }],
+        response: { status: 200 },
+      },
+      detail: {
+        "n-1": {
+          data: {
+            id: "n-1",
+            title: "levain notes",
+            content: "<p>hello</p>",
+            createdAt: "2026-11-20T08:00:00",
+            updatedAt: "2026-11-30T08:00:00",
+          },
+          response: { status: 200 },
+        },
+      },
+    });
+    (api.POST as ReturnType<typeof vi.fn>).mockResolvedValueOnce({
+      error: { message: "boom" },
+      response: { status: 500 },
+    });
+    renderScreen();
+
+    await screen.findByRole("textbox", { name: "note" });
+    const user = userEvent.setup();
+    await user.type(screen.getByLabelText("add a tag"), "baking");
+    await user.click(screen.getByRole("button", { name: "add tag" }));
+
+    expect(
+      await screen.findByText("we couldn’t add that tag just now. please try again."),
+    ).toBeInTheDocument();
+  });
+
+  it("[AC-031] removing a tag detaches it from the note", async () => {
+    mockApi({
+      notes: {
+        data: [{ id: "n-1", title: "levain notes", updatedAt: "2026-11-30T08:00:00" }],
+        response: { status: 200 },
+      },
+      detail: {
+        "n-1": {
+          data: {
+            id: "n-1",
+            title: "levain notes",
+            content: "<p>hello</p>",
+            createdAt: "2026-11-20T08:00:00",
+            updatedAt: "2026-11-30T08:00:00",
+          },
+          response: { status: 200 },
+        },
+      },
+    });
+    (api.POST as ReturnType<typeof vi.fn>).mockResolvedValueOnce({
+      data: { id: "t-baking", name: "baking" },
+      response: { status: 201 },
+    });
+    (api.DELETE as ReturnType<typeof vi.fn>).mockResolvedValueOnce({
+      data: undefined,
+      response: { status: 204 },
+    });
+    renderScreen();
+
+    await screen.findByRole("textbox", { name: "note" });
+    const user = userEvent.setup();
+    await user.type(screen.getByLabelText("add a tag"), "baking");
+    await user.click(screen.getByRole("button", { name: "add tag" }));
+    const removeButton = await screen.findByRole("button", {
+      name: "remove tag baking from this note",
+    });
+
+    await user.click(removeButton);
+
+    await waitFor(() =>
+      expect(api.DELETE).toHaveBeenCalledWith("/notes/{id}/tags/{tag_id}", {
+        params: { path: { id: "n-1", tag_id: "t-baking" } },
+      }),
+    );
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("button", { name: "remove tag baking from this note" }),
+      ).not.toBeInTheDocument(),
+    );
+    expect(
+      screen.getByText("none yet — add one below to group it with others"),
+    ).toBeInTheDocument();
+  });
+
+  it("[AC-031] shows a message when a tag cannot be removed", async () => {
+    mockApi({
+      notes: {
+        data: [{ id: "n-1", title: "levain notes", updatedAt: "2026-11-30T08:00:00" }],
+        response: { status: 200 },
+      },
+      detail: {
+        "n-1": {
+          data: {
+            id: "n-1",
+            title: "levain notes",
+            content: "<p>hello</p>",
+            createdAt: "2026-11-20T08:00:00",
+            updatedAt: "2026-11-30T08:00:00",
+          },
+          response: { status: 200 },
+        },
+      },
+    });
+    (api.POST as ReturnType<typeof vi.fn>).mockResolvedValueOnce({
+      data: { id: "t-baking", name: "baking" },
+      response: { status: 201 },
+    });
+    (api.DELETE as ReturnType<typeof vi.fn>).mockResolvedValueOnce({
+      error: { message: "boom" },
+      response: { status: 500 },
+    });
+    renderScreen();
+
+    await screen.findByRole("textbox", { name: "note" });
+    const user = userEvent.setup();
+    await user.type(screen.getByLabelText("add a tag"), "baking");
+    await user.click(screen.getByRole("button", { name: "add tag" }));
+    const removeButton = await screen.findByRole("button", {
+      name: "remove tag baking from this note",
+    });
+
+    await user.click(removeButton);
+
+    expect(
+      await screen.findByText("we couldn’t remove that tag just now. please try again."),
+    ).toBeInTheDocument();
+  });
+
+  it("[AC-034] lays out the notes list and the editor side by side for a wide screen", async () => {
+    mockApi({
+      notes: {
+        data: [{ id: "n-1", title: "levain notes", updatedAt: "2026-11-30T08:00:00" }],
+        response: { status: 200 },
+      },
+      detail: {
+        "n-1": {
+          data: {
+            id: "n-1",
+            title: "levain notes",
+            content: "<p>hello</p>",
+            createdAt: "2026-11-20T08:00:00",
+            updatedAt: "2026-11-30T08:00:00",
+          },
+          response: { status: 200 },
+        },
+      },
+    });
+    renderScreen();
+
+    await screen.findByRole("textbox", { name: "note" });
+
+    const listPanel = screen.getByRole("heading", { name: "your library" }).closest("section");
+    const editorPanel = screen.getByRole("textbox", { name: "note" }).closest("section");
+    const body = listPanel!.parentElement;
+    expect(listPanel).not.toBeNull();
+    expect(editorPanel).not.toBeNull();
+
+    // The two panels sit in a grid that only splits into side-by-side columns from the
+    // `lg` breakpoint up, which is what lays the library and the editor out for a wide
+    // screen.
+    expect(body!.className).toContain("lg:grid-cols-");
+
+    // Before any mobile-only pane is chosen, the library panel renders unconditionally
+    // (`block`, no `hidden`) while the editor panel is the one marked `hidden lg:block`
+    // -- so at the desktop breakpoint both the library and the editor are visible
+    // together, never just one of them.
+    expect(listPanel!.className.startsWith("block")).toBe(true);
+    expect(editorPanel!.className).toContain("hidden lg:block");
+
+    // Every core action is reachable without any mobile-only toggle: search, create,
+    // and the open note's editing tools are all present at once.
+    expect(screen.getByLabelText("search your notes")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "write a new note" })).toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: "title" })).toBeInTheDocument();
+    expect(screen.getByRole("toolbar", { name: "text formatting" })).toBeInTheDocument();
+  });
+
+  it("[AC-035] on a narrow screen, opening a note switches to the editor and back again, keeping core actions reachable", async () => {
+    mockApi({
+      notes: {
+        data: [{ id: "n-1", title: "levain notes", updatedAt: "2026-11-30T08:00:00" }],
+        response: { status: 200 },
+      },
+      detail: {
+        "n-1": {
+          data: {
+            id: "n-1",
+            title: "levain notes",
+            content: "<p>hello</p>",
+            createdAt: "2026-11-20T08:00:00",
+            updatedAt: "2026-11-30T08:00:00",
+          },
+          response: { status: 200 },
+        },
+      },
+    });
+    renderScreen();
+
+    await screen.findByRole("textbox", { name: "note" });
+    const user = userEvent.setup();
+
+    const listPanel = screen.getByRole("heading", { name: "your library" }).closest("section");
+    const editorPanel = screen.getByRole("textbox", { name: "note" }).closest("section");
+
+    // Opening the note from the library explicitly switches the narrow-screen pane to
+    // the editor.
+    await user.click(screen.getByRole("button", { name: /levain notes/ }));
+
+    // Opening the note moved the narrow-screen view onto the editor pane: the list
+    // panel is now the one marked `hidden` below the desktop breakpoint, while the
+    // editor is `block` and fully usable (title, toolbar, delete, the "all notes" way
+    // back are all present).
+    await waitFor(() => expect(editorPanel!.className.startsWith("block")).toBe(true));
+    expect(listPanel!.className).toContain("hidden lg:block");
+    expect(screen.getByRole("textbox", { name: "title" })).toBeInTheDocument();
+    expect(screen.getByRole("toolbar", { name: "text formatting" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "delete" })).toBeInTheDocument();
+
+    const backButton = screen.getByRole("button", { name: "all notes" });
+    expect(backButton).toBeInTheDocument();
+    await user.click(backButton);
+
+    // Going back restores the list pane as the visible one and hides the editor pane
+    // below the desktop breakpoint, while every core list action (create, search, open
+    // a note) is still reachable.
+    await waitFor(() => {
+      expect(listPanel!.className.startsWith("block")).toBe(true);
+    });
+    expect(editorPanel!.className).toContain("hidden");
+    expect(screen.getByRole("button", { name: "write a new note" })).toBeInTheDocument();
+    expect(screen.getByLabelText("search your notes")).toBeInTheDocument();
+    expect(within(listPanel as HTMLElement).getByText("levain notes")).toBeInTheDocument();
+  });
 });

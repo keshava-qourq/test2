@@ -2,7 +2,7 @@
 
 from datetime import datetime
 
-from sqlalchemy import DateTime, ForeignKey, String, Text
+from sqlalchemy import DateTime, ForeignKey, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.database import Base
@@ -44,3 +44,32 @@ class Note(Base):
     content: Mapped[str] = mapped_column(Text, nullable=False, default="")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class Tag(Base):
+    """AC-030: a tag of the signed-in user's own naming, available to apply to any of
+    their notes. A user never has two tags of the same name."""
+
+    __tablename__ = "tags"
+    __table_args__ = (UniqueConstraint("user_id", "name", name="uq_tags_user_id_name"),)
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, nullable=False)
+    user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id"), nullable=False)
+    name: Mapped[str] = mapped_column(String(100), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class NoteTag(Base):
+    """AC-030 / AC-031: one row per tag attached to a note; removing it (AC-031)
+    detaches the tag from that note only, leaving the tag and its other attachments
+    untouched."""
+
+    __tablename__ = "note_tags"
+
+    note_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("notes.id"), primary_key=True, nullable=False
+    )
+    tag_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("tags.id"), primary_key=True, nullable=False
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
