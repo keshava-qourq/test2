@@ -626,3 +626,107 @@ def test_ac026_sending_an_attachment_field_is_ignored_not_stored(
     assert body["content"] == "Body text"
     assert "attachmentUrl" not in body
     assert "attachments" not in body
+
+
+def test_ac027_search_matches_only_notes_whose_title_or_content_contain_the_keyword(
+    auth_client: TestClient, db_session: Session
+) -> None:
+    """AC-027: a search for a word lists only the signed-in user's notes whose title or
+    content contain it, leaving unrelated notes of theirs out of the results."""
+    matching_title = auth_client.post("/notes")
+    assert matching_title.status_code == 201, matching_title.text
+    matching_content = auth_client.post("/notes")
+    assert matching_content.status_code == 201, matching_content.text
+    unrelated = auth_client.post("/notes")
+    assert unrelated.status_code == 201, unrelated.text
+
+    note_title = db_session.get(Note, matching_title.json()["id"])
+    note_content = db_session.get(Note, matching_content.json()["id"])
+    note_other = db_session.get(Note, unrelated.json()["id"])
+    assert note_title is not None
+    assert note_content is not None
+    assert note_other is not None
+    note_title.title = "Garden chores"
+    note_title.content = "Weed the beds"
+    note_content.title = "Weekend plans"
+    note_content.content = "Mow the garden on Saturday"
+    note_other.title = "Budget"
+    note_other.content = "Review spending"
+    db_session.flush()
+
+    response = auth_client.get("/notes", params={"q": "garden"})
+
+    assert response.status_code == 200, response.text
+    ids = {n["id"] for n in response.json()}
+    assert note_title.id in ids
+    assert note_content.id in ids
+    assert note_other.id not in ids
+
+
+def test_ac027_search_is_scoped_to_the_signed_in_users_own_notes(
+    client: TestClient, db_session: Session
+) -> None:
+    """AC-027: a search never surfaces another user's note, even when its title or
+    content matches the keyword."""
+    tok_owner = _signed_in(client, db_session)
+    tok_other = _signed_in(client, db_session)
+
+    other_note = client.post("/notes", headers={"Authorization": f"Bearer {tok_other}"})
+    assert other_note.status_code == 201, other_note.text
+    note = db_session.get(Note, other_note.json()["id"])
+    assert note is not None
+    note.title = "Shared keyword project"
+    db_session.flush()
+
+    response = client.get(
+        "/notes", params={"q": "keyword"}, headers={"Authorization": f"Bearer {tok_owner}"}
+    )
+
+    assert response.status_code == 200, response.text
+    assert other_note.json()["id"] not in [n["id"] for n in response.json()]
+
+
+def test_ac028_no_note_matches_the_search_term_the_list_is_empty(
+    auth_client: TestClient, db_session: Session
+) -> None:
+    """AC-028: when no note matches the search term, the list comes back empty so the
+    interface can show a clear no-results message."""
+    created = auth_client.post("/notes")
+    assert created.status_code == 201, created.text
+    note = db_session.get(Note, created.json()["id"])
+    assert note is not None
+    note.title = "Recipe ideas"
+    note.content = "Try the lasagna"
+    db_session.flush()
+
+    response = auth_client.get("/notes", params={"q": "no-note-has-this-keyword"})
+
+    assert response.status_code == 200, response.text
+    assert response.json() == []
+
+
+def test_ac029_clearing_the_search_box_shows_the_full_notes_list_again(
+    auth_client: TestClient, db_session: Session
+) -> None:
+    """AC-029: once the search box is cleared, requesting the list without a keyword
+    shows every one of the signed-in user's notes again."""
+    first = auth_client.post("/notes")
+    second = auth_client.post("/notes")
+    assert first.status_code == second.status_code == 201
+
+    note_first = db_session.get(Note, first.json()["id"])
+    note_second = db_session.get(Note, second.json()["id"])
+    assert note_first is not None
+    assert note_second is not None
+    note_first.title = "Only this one matches"
+    note_second.title = "Something else entirely"
+    db_session.flush()
+
+    narrowed = auth_client.get("/notes", params={"q": "matches"})
+    assert narrowed.status_code == 200, narrowed.text
+    assert [n["id"] for n in narrowed.json()] == [note_first.id]
+
+    reset = auth_client.get("/notes", params={"q": ""})
+    assert reset.status_code == 200, reset.text
+    ids = {n["id"] for n in reset.json()}
+    assert {note_first.id, note_second.id} <= ids
