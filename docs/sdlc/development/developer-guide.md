@@ -7,89 +7,87 @@ _Up to date._
 <!-- sdlc:auto:end status -->
 
 <!-- sdlc:auto:start source -->
-Generated from commit `a3532e0` · model `claude-sonnet-5`
+Generated from commit `9851fdc` · model `claude-sonnet-5`
 <!-- sdlc:auto:end source -->
 
 <!-- sdlc:auto:start overview -->
-test2 ("simple note pad") is a generated two-part application: a FastAPI backend and a Vite + React 19 single-page frontend, built per the Quorq AI SDLC platform's conventions. The backend exposes a small REST API (health check, registration/login/logout, and note creation) backed by SQLAlchemy models and Alembic migrations, defaulting to a local SQLite file but designed to run against PostgreSQL in deployment and tests. The frontend is a set of approved, already-designed screens (Register, SignIn, Notes) that currently run on seeded sample data and call the backend through a generated OpenAPI client.
+test2 is a generated "simple note pad" app built as two separate applications in one repo. The frontend is a Vite + React 19 SPA (TypeScript, Tailwind, React Router) whose screens were generated from an approved design and currently run on seeded sample data; wiring them to the real backend is not yet done. The backend is a FastAPI 0.115 service with SQLAlchemy 2.0 models, Alembic migrations, and JWT-based session auth, exposing auth and notes endpoints; it runs against SQLite by default and PostgreSQL 16 in Docker/tests/production. An OpenAPI-generated TypeScript client (openapi-fetch) bridges the two.
 <!-- sdlc:auto:end overview -->
 
 <!-- sdlc:auto:start prerequisites -->
-- Node.js (for the Vite/React frontend, React 19 + Vite 6)
-- npm (used for all frontend scripts)
+- Node.js (for npm and Vite 6 / React 19 toolchain)
 - Python 3.12 (matches backend/Dockerfile)
 - pip
-- Docker and Docker Compose (optional, to run the PostgreSQL 16 service in docker-compose.yml)
-- PostgreSQL 16 (required for the backend's pytest suite; not required for `uvicorn --reload` which defaults to SQLite)
+- Docker and Docker Compose (for the PostgreSQL 16 service in docker-compose.yml)
+- PostgreSQL 16 (via docker-compose, required for backend tests per TESTING.md)
 <!-- sdlc:auto:end prerequisites -->
 
 <!-- sdlc:auto:start setup -->
-1. Clone the repository and open a terminal at its root.
-2. Copy .env.example to .env and fill in any required values for your environment.
-3. Backend: cd backend && pip install -r requirements.txt
-4. (Optional, for backend tests) Start PostgreSQL: docker compose up -d db
-5. Frontend: cd frontend && npm install
-6. Start the backend: cd backend && uvicorn app.main:app --reload
-7. Start the frontend in another terminal: cd frontend && npm run dev
+1. Clone the repository.
+2. Copy .env.example to .env and set the required values for your environment.
+3. Start the database: `docker compose up -d db` (PostgreSQL 16, defined in docker-compose.yml).
+4. Backend: `cd backend && pip install -r requirements.txt`.
+5. Backend: ensure DATABASE_URL (if set) points at the running Postgres instance, or leave unset to use the local SQLite default (app/database.py).
+6. Run the backend once to apply migrations and seed data automatically on startup: `uvicorn app.main:app --reload`.
+7. Frontend: `cd frontend && npm install`.
+8. Frontend: `npm run dev` to start the Vite dev server against the backend.
 <!-- sdlc:auto:end setup -->
 
 <!-- sdlc:auto:start run -->
 | Name | Command | Description |
 |---|---|---|
-| backend dev server | `uvicorn app.main:app --reload` | Runs the FastAPI app from backend/, applying Alembic migrations and seeding users on startup (app/main.py). |
-| frontend dev server | `npm run dev` | Starts the Vite dev server for the React SPA (run from frontend/). |
-| frontend build | `npm run build` | Bundles the frontend with Vite; does not typecheck. |
-| frontend preview | `npm run preview` | Serves the production build locally. |
-| generate API client | `npm run gen:api` | Exports the backend's OpenAPI schema and regenerates frontend/src/api/schema.ts from it. |
+| backend dev | `cd backend && uvicorn app.main:app --reload` | Runs the FastAPI app; on startup it runs Alembic migrations (app/main.py prepare_database) and seeds initial users (app/seed.py). |
+| frontend dev | `cd frontend && npm run dev` | Starts the Vite dev server for the React SPA. |
+| frontend build | `cd frontend && npm run build` | Bundles the app with Vite; does not typecheck. |
+| frontend preview | `cd frontend && npm run preview` | Serves the production build locally. |
+| db up | `docker compose up -d db` | Starts the PostgreSQL 16 container defined in docker-compose.yml. |
+| generate API client | `cd frontend && npm run gen:api` | Exports the backend's OpenAPI spec and regenerates src/api/schema.ts via openapi-typescript. |
 <!-- sdlc:auto:end run -->
 
 <!-- sdlc:auto:start structure -->
 | Path | Purpose |
 |---|---|
-| `.devcontainer` | VS Code devcontainer configuration for a consistent development environment. |
-| `.quorq` | Platform metadata (handoff and project-start records) used by the Quorq AI SDLC platform, not application code. |
-| `backend` | FastAPI service: app code, migrations, tests, and scripts. |
-| `backend/app` | Application code: entrypoint (main.py), database/session setup, models, Pydantic schemas, auth, mailer, errors, and routers. |
-| `backend/alembic` | Alembic migration environment and versioned migration scripts that define the database schema. |
-| `backend/tests` | Pytest unit and integration tests for the backend, including auth and notes endpoints. |
-| `backend/scripts` | Utility scripts: exporting the OpenAPI spec and a smoke-test script. |
-| `frontend` | Vite + React SPA: approved screens, API client, styling, and end-to-end tests. |
-| `frontend/src` | Application source: screens (Register, SignIn, Notes), navigation shell (App.tsx), API client/lib code, and styling. |
-| `frontend/e2e` | Playwright end-to-end specs and supporting fixtures, run against either a locally built app or a deployed URL. |
+| `backend` | FastAPI service: app code, Alembic migrations, tests, and the Dockerfile. |
+| `backend/app` | Application package: entrypoint (main.py), models, schemas, routers, auth, database, mailer, seed logic. |
+| `backend/alembic` | Alembic migration environment and versioned migration scripts. |
+| `backend/tests` | Unit and integration tests (pytest), split into unit/ and integration/. |
+| `backend/scripts` | Utility scripts: exporting the OpenAPI spec and a smoke test. |
+| `frontend` | Vite + React SPA: approved screens, generated API client, config and tests. |
+| `frontend/src` | App source: screens, shared lib (api/ui/icons/brand), entrypoints, generated API client. |
+| `frontend/e2e` | Playwright end-to-end specs and support helpers. |
+| `.devcontainer` | Devcontainer configuration for a consistent development environment. |
+| `.quorq` | Platform metadata for the Quorq AI SDLC tooling (handoff/project-start records). |
 <!-- sdlc:auto:end structure -->
 
 <!-- sdlc:auto:start conventions -->
-- Backend request/response models inherit from a shared ApiModel base so their JSON uses camelCase field names (app/api_model.py, app/schemas.py).
-- One FastAPI router per architecture component that owns endpoints, mounted in app/main.py (app/routers/).
-- Unimplemented generated routes return a typed StubResponse rather than raising, keeping the service startable with a complete OpenAPI document.
-- Database schema is managed exclusively through Alembic migrations (backend/alembic/versions), never via SQLAlchemy create_all; migrations run automatically at app startup (app/main.py).
-- One SQLAlchemy model class per entity in app/models.py, with UUID-style string primary keys.
-- Frontend screens are one module per approved screen under src/screens/, routed from a single table in src/App.tsx.
-- Frontend calls the backend only through the generated client in src/api/client.ts, produced from the backend's OpenAPI schema via `npm run gen:api`.
-- Session bearer token is stored in localStorage (src/lib/api.ts) and attached to authenticated requests; routes behind sign-in are gated via a RequireSession wrapper in App.tsx.
-- Shared UI building blocks and icon vocabulary live in src/lib/ui.tsx and src/lib/icons.tsx; brand tokens/CSS variables live in src/lib/brand.ts and src/index.css.
-- Frontend component tests sit beside the component they cover (e.g. src/screens/Notes.test.tsx); Playwright end-to-end specs are separated under e2e/.
+- One FastAPI router per architecture component owning endpoints (app/routers/auth.py, app/routers/notes.py), included in app/main.py.
+- All request/response models extend ApiModel (app/api_model.py), serializing fields as camelCase over the wire while Python code stays snake_case.
+- Unimplemented routes return a typed StubResponse rather than raising, keeping the service and its OpenAPI doc complete before handlers are built.
+- Database schema changes go through Alembic migrations in backend/alembic/versions/, never SQLAlchemy create_all; the app applies migrations on startup.
+- Notes/user-scoped endpoints return 404 (NOTE_NOT_FOUND) for records owned by another user, identical to a missing record, to avoid confirming existence.
+- Frontend screens live one module per screen under src/screens/; shared UI/icon/brand vocabulary lives in src/lib/.
+- Frontend API calls go only through the generated client in src/api/client.ts (from npm run gen:api), never raw fetch.
+- Linting/formatting enforced via ruff (backend) and ESLint/Prettier (frontend); ruff.toml and eslint.config.js define the rules.
 <!-- sdlc:auto:end conventions -->
 
 <!-- sdlc:auto:start testing -->
 | Name | Command | Description |
 |---|---|---|
-| backend tests | `pytest` | Runs backend unit and integration tests (requires PostgreSQL for full coverage per TESTING.md); writes JUnit XML to reports/junit/pytest.xml. |
-| backend lint | `ruff check .` | Lints the backend codebase. |
-| backend format | `ruff format .` | Formats the backend codebase. |
-| frontend unit tests | `npm run test` | Runs Vitest component tests under src/, writing JUnit XML to reports/junit/vitest.xml and coverage to coverage/. |
-| frontend lint | `npm run lint` | Runs ESLint over the frontend app; this is the gate the platform checks during development. |
-| frontend typecheck | `npm run typecheck` | Runs `tsc --noEmit` (not enforced by the build, but worth keeping green). |
-| frontend e2e install | `npm run test:e2e:install` | Installs the Chromium browser needed by Playwright. |
-| frontend e2e tests | `npm run test:e2e` | Runs Playwright acceptance tests from e2e/; without E2E_BASE_URL it boots the backend (SQLite) and builds/serves the frontend itself. |
+| backend tests | `cd backend && pytest` | Runs unit and integration tests; requires PostgreSQL (see TESTING.md). Writes a JUnit report to reports/junit/pytest.xml. |
+| backend lint | `cd backend && ruff check .` | Lints the backend Python code. |
+| backend format | `cd backend && ruff format .` | Formats the backend Python code. |
+| frontend unit tests | `cd frontend && npm test` | Runs Vitest component tests located beside the components they cover. |
+| frontend lint | `cd frontend && npm run lint` | Runs ESLint over the whole frontend app; this gate must stay green. |
+| frontend typecheck | `cd frontend && npm run typecheck` | Runs tsc --noEmit; not run by the build step but worth keeping clean. |
+| frontend e2e | `cd frontend && npm run test:e2e` | Runs Playwright acceptance tests from e2e/; boots the backend and a production preview build locally unless E2E_BASE_URL is set. |
 <!-- sdlc:auto:end testing -->
 
 <!-- sdlc:auto:start troubleshooting -->
 | Problem | Solution |
 |---|---|
-| Running `pytest` from the repository root fails to import `app`. | Run pytest from the backend/ directory; pytest.ini sets pythonpath = . relative to that location. |
-| Backend startup fails with an error about alembic.ini being missing. | Ensure alembic.ini and the alembic/ directory sit beside backend/app/ (they are copied into the Docker image and are required for prepare_database() to run migrations). |
-| Frontend dev server calls to the API fail with a CORS error. | Confirm the backend's ALLOWED_ORIGINS includes the frontend's origin, or rely on the default dev origins (http://localhost:5173) already allowed in app/main.py. |
-| Playwright e2e tests fail or hang waiting on the backend. | Make sure backend/.venv exists with dependencies installed (playwright.config.ts invokes .venv/bin/python directly), or set E2E_BASE_URL to point at an already-running deployment. |
-| Backend pytest suite fails or behaves unexpectedly against the default SQLite database. | Point DATABASE_URL at a PostgreSQL instance (e.g. via `docker compose up -d db`) as described in TESTING.md; some tests expect PostgreSQL. |
+| Frontend calls to the backend fail with a CORS error. | Set ALLOWED_ORIGINS (comma-separated) to the frontend's origin; the backend defaults to allowing only http://localhost:5173 and http://127.0.0.1:5173 in development (app/main.py). |
+| `pytest` fails with import errors for `app`. | Run pytest from the backend/ directory so pytest.ini's pythonpath setting applies, or ensure you invoke it as `cd backend && pytest`. |
+| Backend tests fail or are skipped due to database errors. | The test suite requires PostgreSQL rather than the default SQLite; start it with `docker compose up -d db` and point DATABASE_URL at it, per TESTING.md. |
+| `npm run test:e2e` fails to reach the backend. | Playwright expects backend dependencies installed in backend/.venv and will boot it on 127.0.0.1:8000 itself unless E2E_BASE_URL is set to a already-deployed app. |
+| Backend container/app fails to start with an alembic.ini error. | Ensure alembic.ini and the alembic/ directory are present beside backend/app (the Dockerfile copies both); prepare_database() in app/main.py requires them to run migrations. |
 <!-- sdlc:auto:end troubleshooting -->

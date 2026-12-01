@@ -10,18 +10,18 @@
 | GET | /auth/me | me | `backend/app/auth.py:192` | — |
 | POST | /auth/register | register | `backend/app/routers/auth.py:29` | — |
 | GET | /health | health | `backend/app/main.py:91` | Liveness probe, and the only route here that is not a stub. |
-| POST | /notes | create_note | `backend/app/routers/notes.py:25` | — |
+| GET | /notes | list_notes | `backend/app/routers/notes.py:61` | — |
+| POST | /notes | create_note | `backend/app/routers/notes.py:32` | — |
+| DELETE | /notes/{id} | delete_note | `backend/app/routers/notes.py:110` | — |
+| GET | /notes/{id} | get_note | `backend/app/routers/notes.py:86` | — |
+| PATCH | /notes/{id} | update_note | `backend/app/routers/notes.py:130` | — |
 <!-- sdlc:auto:end endpoints -->
 
 <!-- sdlc:auto:start drift -->
 **Designed but missing:**
 
-- DELETE /notes/{id}
 - DELETE /notes/{id}/tags/{tag_id}
-- GET /notes
-- GET /notes/{id}
 - GET /tags
-- PATCH /notes/{id}
 - POST /auth/password-reset/confirm
 - POST /auth/password-reset/request
 - POST /notes/{id}/tags
@@ -32,5 +32,5 @@
 <!-- sdlc:auto:end drift -->
 
 <!-- sdlc:auto:start source -->
-Generated from commit `a3532e0`
+Generated from commit `9851fdc`
 <!-- sdlc:auto:end source -->
