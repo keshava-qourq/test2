@@ -35,7 +35,7 @@ Capacity: 20 points · Committed: 17
 
 Add auto-save, rich text formatting and keyword search
 
-Capacity: 20 points · Committed: 18
+Capacity: 20 points · Committed: 20
 
 | Key | Type | Title | Points | Role | Depends on |
 |---|---|---|---|---|---|
@@ -46,6 +46,10 @@ Capacity: 20 points · Committed: 18
 | ↳ US-011-T3 | Task | Persist formatted content via note update endpoint | — | frontend-agent | — |
 | ↳ US-011-T4 | Task | Verify formatting persistence and absence of attachment controls | — | qa-agent | — |
 | US-012 | Story | Search notes by keyword | 5 | backend-agent | US-010 |
+| US-017 | Story | Toggle password visibility on registration screen | 2 | frontend-agent | — |
+| ↳ US-017-T1 | Task | Add eye icon and toggle state to password input | — | frontend-agent | — |
+| ↳ US-017-T2 | Task | Style and accessibility pass for the toggle control | — | frontend-agent | — |
+| ↳ US-017-T3 | Task | Test toggle behaviour | — | qa-agent | — |
 
 ## Sprint 4: Sprint 4
 

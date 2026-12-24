@@ -13,7 +13,7 @@ simple note pad
 <!-- sdlc:auto:start contents -->
 | Document | State |
 |---|---|
-| [Requirements](requirements/README.md) | v1 approved |
+| [Requirements](requirements/README.md) | v2 approved |
 | [Architecture](architecture/README.md) | 15 entries |
 | [Planning](planning/README.md) | 10 entries |
 | [Development](development/README.md) | 0 entries |
@@ -31,6 +31,6 @@ simple note pad
 | [Deployment guide](deployment/deployment-guide.md) | not deployed yet |
 | [Runbook](deployment/runbook.md) | not deployed yet |
 | [Release notes](deployment/release-notes.md) | 0 releases |
-| [Traceability matrix](traceability-matrix.md) | 16 requirements |
+| [Traceability matrix](traceability-matrix.md) | 17 requirements |
 | [Changelog](CHANGELOG.md) | 5 versions |
 <!-- sdlc:auto:end contents -->

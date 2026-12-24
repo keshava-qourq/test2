@@ -5,116 +5,101 @@
 <!-- sdlc:auto:start narrative -->
 ## Summary
 
-### REQ-TECH-STACK · approved · source: requirements:technology-stack
+### REQ-STACK · approved · source: requirements:technology_stack
 
-Technology stack approved by the product owner (v1): FastAPI backend, AWS cloud, PostgreSQL database, React frontend.
+Product owner approved a fixed technology stack: FastAPI backend, AWS cloud, PostgreSQL 16 database, React 19 frontend. Each choice is tied to the app's needs for per-user data isolation, built-in full-text search, and a rich auto-saving editor.
 
-- Backend: FastAPI 0.115 - handles registration/login, per-user note save/fetch, keyword search and tags; automatic request validation helps enforce that users only reach their own notes.
-- Cloud: AWS - hosts app server, PostgreSQL database and email in one account at low cost, with room to grow.
-- Database: PostgreSQL 16 - stores strictly per-user relational data (accounts, notes with last-edited time, tags) and provides built-in full-text search, avoiding a separate search engine.
-- Frontend: React 19 - suited to the single interactive, auto-saving, rich-text-editing screen used on desktop and mobile; mature rich-text editor libraries available.
+Backend: FastAPI 0.115 -- lightweight Python framework for register/login, per-user note CRUD, search and tags; automatic request validation helps enforce per-user data isolation. Cloud: AWS -- single account hosts app server, PostgreSQL, and email at low cost for a free consumer app at modest scale. Database: PostgreSQL 16 -- structured relational data (accounts, notes with last-edited time, tags) with strict per-user separation; built-in full-text search removes need for a separate search engine. Frontend: React 19 -- suited to an interactive, constantly-updating single screen (notes list + live editor) with auto-save and rich-text formatting; mature rich-text editor libraries available. Instruction: design against exactly these, do not substitute.
 
 ### REQ-SERVICES · approved · source: requirements:services
 
-One external service approved: SendGrid for transactional email, reached via the SENDGRID_API_KEY environment variable.
+One external service is approved: SendGrid for transactional email, required because sign-in is email/password-based (account confirmation and password reset).
 
-Email: SendGrid (SaaS, env SENDGRID_API_KEY). Required because sign-in is email/password based, so the app must send account-confirmation and password-reset emails reliably to consumer inboxes (Gmail, Outlook) without running a mail server. API keys needed by this app: SENDGRID_API_KEY (store as an environment variable, e.g. <SENDGRID_API_KEY>, never hard-coded).
+Email: SendGrid (SaaS), env var SENDGRID_API_KEY. Rationale: email/password sign-in requires reliable delivery of account confirmation and password-reset emails to ordinary consumer inboxes (Gmail, Outlook) without running a mail server; a bounced reset email would lock users out. API keys needed by this app: SENDGRID_API_KEY (placeholder only, e.g. <sendgrid-api-key>, must never be stored or shown as a real value).
 
 ### REQ-SCOPE · approved · source: requirements:scope
 
-Delivery scope is lightweight. In scope: email/password accounts, private per-user notes, rich text, auto-save, search, tags, cross-device sync, responsive layout, free use. Out of scope: attachments and note sharing/collaboration.
+Delivery scope is lightweight: email/password notes app with private per-user notes, rich text, search, and tags. Attachments and note sharing/collaboration are explicitly excluded.
 
-In scope: email and password registration/sign-in (no social login or SSO); private per-user notes; create/edit/delete notes; auto-save while typing; rich text formatting (bold, lists, headings); notes list with title and last-edited time; keyword search; user-created tags/labels; cross-device access after sign-in; responsive desktop/mobile layout; free to use with no payment or subscription features.
-Out of scope - explicitly not to be designed or built: image and file attachments inside notes; sharing notes with or collaborating with other users.
+In scope: email/password registration and sign-in (no social login or SSO); private per-user notes visible only to owner; create/edit/delete notes; auto-save while typing; rich text formatting (bold, lists, headings); notes list with title and last-edited time; keyword search across notes; user-created tags/labels; notes available across a user's devices after sign-in; responsive desktop/mobile layout; free to use with no payment or subscription features. Out of scope -- do not design or build: image and file attachments inside notes; sharing notes with or collaborating with other users.
 
-### REQ-FEAT-ACCOUNTS · approved · source: requirements:feature:Sign-in & accounts
+### REQ-FEAT-SIGNIN · approved · source: requirements:functional:Sign-in & accounts
 
-Requirements for registration, sign-in, sign-out and session expiry.
+Covers account registration, sign-in, and sign-out/session-expiry behavior, including validation and generic failure messaging.
 
-- Register with email and password: a new visitor can create an account; invalid email/password or a duplicate email is refused with the field to correct; otherwise the account is created and the user is signed in.
-- Sign in to an account: a registered user signs in with email and password and is taken to their notes list; wrong email or password is refused with a message that does not say which field was incorrect.
-- Sign out and session expiry: a signed-in user can sign out to end their session; a session inactive beyond the configured period becomes invalid. In both cases the user must sign in again before viewing or editing notes.
+Register with email and password: refused with field-specific correction message if email already registered or email/password format invalid; otherwise account created and user signed in. Sign in to an account: valid email/password takes user to notes list; wrong email or password refused with a message that does not reveal which field was incorrect. Sign out and session expiry: sign-out ends session immediately; a session inactive beyond the configured expiry period becomes invalid; in both cases user must sign in again before viewing or editing notes.
 
-### REQ-FEAT-NOTES-SYNC · approved · source: requirements:feature:My notes & sync
+### REQ-FEAT-SYNC · approved · source: requirements:functional:My notes & sync
 
-Requirements for note privacy per user and access across devices.
+Ensures notes are strictly private to their owner and stay in sync across a user's devices after sign-in.
 
-- See only my own notes: a signed-in user sees only their own notes, never another user's; opening another user's note by direct reference is refused.
-- Access notes across devices: after signing in on any device, a user can read/edit their notes; the latest saved version on one device is available when the app is reopened on another signed-in device.
+See only my own notes: signed-in user sees only their own notes, never another user's; attempting to open another user's note by direct reference is refused. Access notes across devices: after signing in on any device, user can read/edit their notes; the latest saved version from one device is available on another signed-in device after refresh or reopen.
 
-### REQ-FEAT-WRITING · approved · source: requirements:feature:Writing notes
+### REQ-FEAT-WRITING · approved · source: requirements:functional:Writing notes
 
-Requirements for the core note lifecycle: create, edit, auto-save, delete, list, and rich-text formatting.
+Covers the core note-authoring experience: creating, editing, auto-saving, deleting, listing, and formatting notes, with no attachment option.
 
-- Create a note: opens empty, ready for title/content; appears in the notes list once it has content and is saved.
-- Edit a note: title/content changes are kept when the note is reopened.
-- Auto-save while typing: changes save automatically with no save button; interface shows current save state; content present after close/reopen.
-- Delete a note: removed from the list (after confirmation) and no longer appears on reopen.
-- View the notes list: shows title and last-edited time per note, reflecting the most recent change; empty state invites creating the first note when there are no notes.
-- Format note content: bold, lists and headings, shown in the editor and preserved after save/close/reopen; no image or file attachment option offered.
+Create a note: new empty note opens ready for title/content; once content is saved it appears in the notes list. Edit a note: changes to title/content are kept when note is reopened. Auto-save while typing: changes save automatically without a save button; auto-saved content persists through close/reopen; UI shows current save state during and after saving. Delete a note: deletion requires confirmation; note is removed from list and does not reappear on reopen. View the notes list: list shows title and last-edited time reflecting most recent change; empty state invites creating the first note when there are no notes. Format note content: bold, lists, and headings are applied in the editor and preserved after saving/closing/reopening; no image or file attachment option is offered.
 
-### REQ-FEAT-SEARCH-TAGS · approved · source: requirements:feature:Search & tags
+### REQ-FEAT-SEARCHTAGS · approved · source: requirements:functional:Search & tags
 
-Requirements for keyword search and tag-based organisation.
+Covers keyword search across a user's own notes and user-created tags for organizing and filtering notes.
 
-- Search notes by keyword: lists only the user's own notes whose title or content match; clear no-results message when nothing matches; clearing the search box restores the full list.
-- Create and apply tags: user creates own named tags, attaches them to notes; a tag becomes available for other notes; a tag can be removed from a note.
-- Filter notes by tag: selecting a tag lists only notes carrying it; clearing the filter restores the full list.
+Search notes by keyword: typing a keyword lists only the user's own notes whose title or content match; clear no-results message when nothing matches; clearing the search box restores the full list. Create and apply tags: user creates named tags and attaches them to notes; a tag becomes available to apply to other notes; a tag can be removed from a note. Filter notes by tag: selecting a tag lists only notes carrying it; clearing the filter restores the full notes list.
 
-### REQ-FEAT-USING-APP · approved · source: requirements:feature:Using the app
+### REQ-FEAT-USINGAPP · approved · source: requirements:functional:Using the app
 
-Requirements for responsive layout and free-of-charge use.
+Covers the responsive layout across device sizes and the app's free, no-payment usage model.
 
-- Responsive layout: notes list and editor laid out for wide desktop screens and re-flow for narrow mobile screens, with all core actions usable on both.
-- Free to use: all features usable without payment; user never prompted to pay, enter billing details, or subscribe.
+Responsive layout: layout adapts so notes list and editor suit both wide desktop and narrow mobile screens, with all core actions usable on both. Free to use: all features usable without payment; user is never prompted to pay, enter billing details, or subscribe.
 
-### REQ-NFR-001 · approved · source: requirements:NFR-001
+### REQ-NFR-001 · approved · source: requirements:nfr:NFR-001
 
-[security] Passwords must be stored only in hashed form, never in plain text.
+Passwords must be stored only in hashed form, never in plain text.
 
-A stored account must never expose a usable password.
+[security] Stored account data must never expose a usable password; hashing is required for all stored passwords.
 
-### REQ-NFR-002 · approved · source: requirements:NFR-002
+### REQ-NFR-002 · approved · source: requirements:nfr:NFR-002
 
-[security] Registration must enforce password minimum requirements.
+Registration must enforce minimum password requirements and tell the user which field to correct if rejected.
 
-A password that does not meet the stated minimum requirements must be rejected, telling the user which field needs correcting.
+[security] A password not meeting stated minimum requirements must be rejected at registration, with a message indicating which field needs correction. Related to the registration story (US-001).
 
-### REQ-NFR-003 · approved · source: requirements:NFR-003
+### REQ-NFR-003 · approved · source: requirements:nfr:NFR-003
 
-[security] Sessions must end on sign-out and on inactivity expiry.
+Sign-out must end a session immediately, and inactive sessions must expire after a configured period.
 
-Signing out ends the session immediately; a session inactive beyond the configured expiry period becomes invalid. In both cases the user must sign in again before viewing or editing notes.
+[security] Signing out ends the session immediately; a session inactive beyond the configured expiry period becomes invalid. In both cases, the user must sign in again before viewing or editing notes. Related to the sign-out/session-expiry story (US-003).
 
-### REQ-NFR-004 · approved · source: requirements:NFR-004
+### REQ-NFR-004 · approved · source: requirements:nfr:NFR-004
 
-[security] Sign-in failure messages must not reveal which field (email or password) was wrong.
+Sign-in failure messages must not reveal whether the email or password was incorrect.
 
-A generic failure message is required on sign-in error.
+[security] When sign-in fails, the shown message must not indicate which of email or password was wrong. Related to the sign-in story (US-002).
 
-### REQ-NFR-005 · approved · source: requirements:NFR-005
+### REQ-NFR-005 · approved · source: requirements:nfr:NFR-005
 
-[privacy] Notes must be private to their owner.
+Notes must remain private to their owning account; direct-reference access to another user's note must be refused.
 
-A signed-in user must only ever see and open notes belonging to their own account; any attempt to open another user's note by direct reference must be refused.
+[privacy] A signed-in user must only ever see and open notes belonging to their own account; any attempt to open another user's note via direct reference must be refused. Related to the 'see only my own notes' story (US-004).
 
-### REQ-NFR-006 · approved · source: requirements:NFR-006
+### REQ-NFR-006 · approved · source: requirements:nfr:NFR-006
 
-[compatibility] App must be fully usable on both desktop and mobile web browsers.
+The app must be fully usable on both desktop and mobile web browsers, with all core actions available as layout adapts.
 
-All core actions must remain available as the layout adapts to the screen size.
+[compatibility] App must be fully usable on desktop and mobile browsers, with all core actions remaining available as the layout adapts to screen size. Related to the responsive layout story (US-015).
 
-### REQ-NFR-007 · approved · source: requirements:NFR-007
+### REQ-NFR-007 · approved · source: requirements:nfr:NFR-007
 
-[compliance] (accepted risk) Standard data protection only - no sector-specific or industry regulatory compliance is provided, accepted for this modest-scale consumer product.
+An accepted-risk NFR: this product provides only standard data protection, with no sector-specific or industry regulatory compliance.
 
-Notes are kept private per user under standard data protection only. No industry or domain-specific regulation was named in the input, so no sector-specific compliance obligations are documented here; this is an accepted risk per the requirements input, not a legal determination.
+[compliance] (accepted risk) For this modest-scale consumer product, notes are kept private per user under standard data protection only; no sector-specific or industry regulatory compliance (e.g. HIPAA, PCI, SOC2) is provided or claimed. This is an explicit, accepted scope limitation, not an oversight.
 <!-- sdlc:auto:end narrative -->
 
 <!-- sdlc:auto:start summary -->
-**Requirements version:** v1  
+**Requirements version:** v2  
 **Delivery scope:** lightweight  
-**Approved:** 2026-11-26
+**Approved:** 2026-12-24
 
 **Capabilities in scope:** Email and password registration and sign-in, Private per-user notes visible only to their owner, Create, edit and delete notes, Auto-save while typing, Rich text formatting (bold, lists, headings), Notes list showing title and last-edited time, Keyword search across notes, User-created tags/labels for organising notes, Notes available across a user's devices after sign-in, Responsive layout for desktop and mobile browsers, Email/password login only, no social login or SSO, Free to use, with no payment or subscription features
 
@@ -167,6 +152,19 @@ Email and password registration and sign-in so each user has a private account. 
 |---|---|---|---|
 | AC-007 | I am signed in | I choose to sign out | my session ends and I must sign in again to reach my notes |
 | AC-008 | I am signed in | my session has been inactive beyond the configured expiry period | the session is no longer valid and I am required to sign in again before viewing or editing notes |
+
+### US-017: Toggle password visibility on registration screen
+
+**Priority:** low
+
+> As a new visitor registering for an account, I want to toggle my password between hidden and visible while typing it on the Create Account screen, so that I can check I typed it correctly before I submit the registration form.
+
+| ID | Given | When | Then |
+|---|---|---|---|
+| AC-037 | I am on the registration page | the page loads | the password field is masked by default and shows an eye icon inside the field |
+| AC-038 | the password field is masked and I have typed a password | I click the eye icon | the password field displays my typed password as plain text and the icon changes to indicate it is now visible |
+| AC-039 | the password field is currently showing as plain text | I click the eye icon again | the password field returns to masked display |
+| AC-040 | I have toggled the password to visible | I submit the registration form | the value submitted is unchanged and registration proceeds exactly as before (AC-001/AC-002/AC-003 still apply) |
 
 ## EPIC-002: Private Per-User Notes and Cross-Device Sync
 
