@@ -5,99 +5,86 @@
 <!-- sdlc:auto:start narrative -->
 ## Summary
 
-### REQ-STACK · approved · source: requirements:technology_stack
+### REQ-STACK-001 · approved · source: requirements:technology-stack
 
-Product owner approved a fixed technology stack: FastAPI backend, AWS cloud, PostgreSQL 16 database, React 19 frontend. Each choice is tied to the app's needs for per-user data isolation, built-in full-text search, and a rich auto-saving editor.
+Product owner approved an exact technology stack: FastAPI 0.115 backend, PostgreSQL 16 database, React 19 frontend, all hosted on AWS. Agents must design against exactly these, no substitutions.
 
-Backend: FastAPI 0.115 -- lightweight Python framework for register/login, per-user note CRUD, search and tags; automatic request validation helps enforce per-user data isolation. Cloud: AWS -- single account hosts app server, PostgreSQL, and email at low cost for a free consumer app at modest scale. Database: PostgreSQL 16 -- structured relational data (accounts, notes with last-edited time, tags) with strict per-user separation; built-in full-text search removes need for a separate search engine. Frontend: React 19 -- suited to an interactive, constantly-updating single screen (notes list + live editor) with auto-save and rich-text formatting; mature rich-text editor libraries available. Instruction: design against exactly these, do not substitute.
+Backend: FastAPI 0.115 -- chosen because the server's job (register/login users, save/fetch each user's own notes, keyword search, tags) is modest and well-defined; FastAPI's automatic request validation helps enforce per-user data isolation.
+Database: PostgreSQL 16 -- stores structured, relational data (accounts, notes with last-edited time, tags) that must stay strictly separated per user; built-in full-text search covers keyword search without a separate search engine at this scale.
+Frontend: React 19 -- suited to a responsive, constantly-updating single screen (auto-saving, rich-text editing) on desktop and mobile browsers; mature rich-text editor libraries are available for it.
+Cloud: AWS -- hosts app server, PostgreSQL database, and email in one account at low cost for a free, modest-scale consumer app, with room to grow.
 
-### REQ-SERVICES · approved · source: requirements:services
+### REQ-SERVICES-001 · approved · source: requirements:services
 
-One external service is approved: SendGrid for transactional email, required because sign-in is email/password-based (account confirmation and password reset).
+One external service is approved: SendGrid for transactional email (account confirmation and password reset), required because sign-in is email/password based.
 
-Email: SendGrid (SaaS), env var SENDGRID_API_KEY. Rationale: email/password sign-in requires reliable delivery of account confirmation and password-reset emails to ordinary consumer inboxes (Gmail, Outlook) without running a mail server; a bounced reset email would lock users out. API keys needed by this app: SENDGRID_API_KEY (placeholder only, e.g. <sendgrid-api-key>, must never be stored or shown as a real value).
+Email: SendGrid (SaaS) -- needed because the app sends real email for confirming new accounts and resetting forgotten passwords; SendGrid delivers reliably to consumer inboxes (Gmail, Outlook) without running a mail server, which matters since a bounced reset email can lock out a user.
+Runtime needs / API keys: SENDGRID_API_KEY (store as <sendgrid-api-key>, never a literal value in docs or config samples).
 
-### REQ-SCOPE · approved · source: requirements:scope
+### REQ-SCOPE-001 · approved · source: requirements:scope
 
-Delivery scope is lightweight: email/password notes app with private per-user notes, rich text, search, and tags. Attachments and note sharing/collaboration are explicitly excluded.
+Scope is deliberately narrow: a private, single-user note-taking app with auth, CRUD, auto-save, rich text, search, and tags -- explicitly excluding attachments and any multi-user sharing/collaboration.
 
-In scope: email/password registration and sign-in (no social login or SSO); private per-user notes visible only to owner; create/edit/delete notes; auto-save while typing; rich text formatting (bold, lists, headings); notes list with title and last-edited time; keyword search across notes; user-created tags/labels; notes available across a user's devices after sign-in; responsive desktop/mobile layout; free to use with no payment or subscription features. Out of scope -- do not design or build: image and file attachments inside notes; sharing notes with or collaborating with other users.
+In scope: email/password registration and sign-in (no social login or SSO); private per-user notes visible only to their owner; create/edit/delete notes; auto-save while typing; rich text formatting (bold, lists, headings); notes list showing title and last-edited time; keyword search across notes; user-created tags/labels; notes available across a user's devices after sign-in; responsive layout for desktop and mobile; free to use with no payment or subscription features.
+Out of scope -- do not design or build: image/file attachments inside notes; sharing or collaborating on notes with other users.
 
-### REQ-FEAT-SIGNIN · approved · source: requirements:functional:Sign-in & accounts
+### REQ-FUNC-001 · approved · source: requirements:capabilities
 
-Covers account registration, sign-in, and sign-out/session-expiry behavior, including validation and generic failure messaging.
+Authentication and account management: users register and sign in with email and password only; no social login or SSO is offered.
 
-Register with email and password: refused with field-specific correction message if email already registered or email/password format invalid; otherwise account created and user signed in. Sign in to an account: valid email/password takes user to notes list; wrong email or password refused with a message that does not reveal which field was incorrect. Sign out and session expiry: sign-out ends session immediately; a session inactive beyond the configured expiry period becomes invalid; in both cases user must sign in again before viewing or editing notes.
+Capabilities: email and password registration and sign-in; email/password login only (explicitly no social login or SSO). Supports the per-user data isolation goal noted in the backend stack rationale.
 
-### REQ-FEAT-SYNC · approved · source: requirements:functional:My notes & sync
+### REQ-FUNC-002 · approved · source: requirements:capabilities
 
-Ensures notes are strictly private to their owner and stay in sync across a user's devices after sign-in.
+Core notes management: users can create, edit, and delete their own private notes, with a list view showing title and last-edited time.
 
-See only my own notes: signed-in user sees only their own notes, never another user's; attempting to open another user's note by direct reference is refused. Access notes across devices: after signing in on any device, user can read/edit their notes; the latest saved version from one device is available on another signed-in device after refresh or reopen.
+Capabilities: private per-user notes visible only to their owner; create, edit and delete notes; notes list showing title and last-edited time. Enforcing that users only reach their own notes is called out as a backend design concern (FastAPI request validation).
 
-### REQ-FEAT-WRITING · approved · source: requirements:functional:Writing notes
+### REQ-FUNC-003 · approved · source: requirements:capabilities
 
-Covers the core note-authoring experience: creating, editing, auto-saving, deleting, listing, and formatting notes, with no attachment option.
+Auto-save: the editor saves content automatically while the user types, without requiring a manual save action.
 
-Create a note: new empty note opens ready for title/content; once content is saved it appears in the notes list. Edit a note: changes to title/content are kept when note is reopened. Auto-save while typing: changes save automatically without a save button; auto-saved content persists through close/reopen; UI shows current save state during and after saving. Delete a note: deletion requires confirmation; note is removed from list and does not reappear on reopen. View the notes list: list shows title and last-edited time reflecting most recent change; empty state invites creating the first note when there are no notes. Format note content: bold, lists, and headings are applied in the editor and preserved after saving/closing/reopening; no image or file attachment option is offered.
+Capability: auto-save while typing. No explicit save interval, conflict-handling, or offline behavior was specified in this input.
 
-### REQ-FEAT-SEARCHTAGS · approved · source: requirements:functional:Search & tags
+### REQ-FUNC-004 · approved · source: requirements:capabilities
 
-Covers keyword search across a user's own notes and user-created tags for organizing and filtering notes.
+Rich text formatting: the note editor supports bold, lists, and headings via a toolbar/keyboard shortcuts.
 
-Search notes by keyword: typing a keyword lists only the user's own notes whose title or content match; clear no-results message when nothing matches; clearing the search box restores the full list. Create and apply tags: user creates named tags and attaches them to notes; a tag becomes available to apply to other notes; a tag can be removed from a note. Filter notes by tag: selecting a tag lists only notes carrying it; clearing the filter restores the full notes list.
+Capability: rich text formatting (bold, lists, headings). Technology rationale notes that mature rich-text editor libraries for React cover the toolbar, keyboard shortcuts, and formatting needs without building an editor from scratch.
 
-### REQ-FEAT-USINGAPP · approved · source: requirements:functional:Using the app
+### REQ-FUNC-005 · approved · source: requirements:capabilities
 
-Covers the responsive layout across device sizes and the app's free, no-payment usage model.
+Search and organization: users can keyword-search across their notes and organize them with user-created tags/labels.
 
-Responsive layout: layout adapts so notes list and editor suit both wide desktop and narrow mobile screens, with all core actions usable on both. Free to use: all features usable without payment; user is never prompted to pay, enter billing details, or subscribe.
+Capabilities: keyword search across notes (backed by PostgreSQL's built-in full-text search per the database stack rationale, avoiding a separate search engine); user-created tags/labels for organising notes.
 
-### REQ-NFR-001 · approved · source: requirements:nfr:NFR-001
+### REQ-FUNC-006 · approved · source: requirements:capabilities
 
-Passwords must be stored only in hashed form, never in plain text.
+Cross-device access: a signed-in user's notes are available on any of their devices.
 
-[security] Stored account data must never expose a usable password; hashing is required for all stored passwords.
+Capability: notes available across a user's devices after sign-in. Implies server-side persistence (PostgreSQL) as the source of truth rather than local-only storage.
 
-### REQ-NFR-002 · approved · source: requirements:nfr:NFR-002
+### REQ-NFR-001 · approved · source: requirements:capabilities
 
-Registration must enforce minimum password requirements and tell the user which field to correct if rejected.
+Responsive, cross-platform UI: the app must work well as a single, constantly-updating screen on both desktop and mobile browsers.
 
-[security] A password not meeting stated minimum requirements must be rejected at registration, with a message indicating which field needs correction. Related to the registration story (US-001).
+Non-functional requirement: responsive layout for desktop and mobile browsers. Drove selection of React 19 for its suitability to interactive, live-editing single-screen apps.
 
-### REQ-NFR-003 · approved · source: requirements:nfr:NFR-003
+### REQ-NFR-002 · approved · source: requirements:capabilities
 
-Sign-out must end a session immediately, and inactive sessions must expire after a configured period.
+Data isolation / privacy constraint: each user must only ever be able to reach their own notes, never another user's.
 
-[security] Signing out ends the session immediately; a session inactive beyond the configured expiry period becomes invalid. In both cases, the user must sign in again before viewing or editing notes. Related to the sign-out/session-expiry story (US-003).
+Non-functional requirement: strict per-user separation of notes data. Called out explicitly as a reason for choosing FastAPI (automatic request validation) and PostgreSQL (structured, relational data that must stay separated per user).
 
-### REQ-NFR-004 · approved · source: requirements:nfr:NFR-004
+### REQ-NFR-003 · approved · source: requirements:capabilities
 
-Sign-in failure messages must not reveal whether the email or password was incorrect.
+Business constraint: the product is free to use with no payment or subscription features of any kind.
 
-[security] When sign-in fails, the shown message must not indicate which of email or password was wrong. Related to the sign-in story (US-002).
-
-### REQ-NFR-005 · approved · source: requirements:nfr:NFR-005
-
-Notes must remain private to their owning account; direct-reference access to another user's note must be refused.
-
-[privacy] A signed-in user must only ever see and open notes belonging to their own account; any attempt to open another user's note via direct reference must be refused. Related to the 'see only my own notes' story (US-004).
-
-### REQ-NFR-006 · approved · source: requirements:nfr:NFR-006
-
-The app must be fully usable on both desktop and mobile web browsers, with all core actions available as layout adapts.
-
-[compatibility] App must be fully usable on desktop and mobile browsers, with all core actions remaining available as the layout adapts to screen size. Related to the responsive layout story (US-015).
-
-### REQ-NFR-007 · approved · source: requirements:nfr:NFR-007
-
-An accepted-risk NFR: this product provides only standard data protection, with no sector-specific or industry regulatory compliance.
-
-[compliance] (accepted risk) For this modest-scale consumer product, notes are kept private per user under standard data protection only; no sector-specific or industry regulatory compliance (e.g. HIPAA, PCI, SOC2) is provided or claimed. This is an explicit, accepted scope limitation, not an oversight.
+Non-functional/business requirement: free to use, with no payment or subscription features. Reinforced by the choice of small, low-cost AWS instances to keep monthly bills low while usage is light.
 <!-- sdlc:auto:end narrative -->
 
 <!-- sdlc:auto:start summary -->
-**Requirements version:** v2  
+**Requirements version:** v3  
 **Delivery scope:** lightweight  
 **Approved:** 2026-12-24
 
@@ -165,6 +152,18 @@ Email and password registration and sign-in so each user has a private account. 
 | AC-038 | the password field is masked and I have typed a password | I click the eye icon | the password field displays my typed password as plain text and the icon changes to indicate it is now visible |
 | AC-039 | the password field is currently showing as plain text | I click the eye icon again | the password field returns to masked display |
 | AC-040 | I have toggled the password to visible | I submit the registration form | the value submitted is unchanged and registration proceeds exactly as before (AC-001/AC-002/AC-003 still apply) |
+
+### US-018: Add border styling to Create Account input fields
+
+**Priority:** low
+
+> As a new visitor, I want the email and password fields on the Create Account screen to have a visible light border, so that I can clearly see the input fields against the card background.
+
+| ID | Given | When | Then |
+|---|---|---|---|
+| AC-041 | I am on the Create Account screen | the page renders | the email field has a light 1px border visible against the card background |
+| AC-042 | I am on the Create Account screen | the page renders | the password field has a light 1px border visible against the card background |
+| AC-043 | the bordered email and password fields are shown | I type into either field or submit the form | the field behaves exactly as before (validation, masking, submission) with no change other than the border styling |
 
 ## EPIC-002: Private Per-User Notes and Cross-Device Sync
 

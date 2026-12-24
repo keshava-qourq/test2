@@ -35,7 +35,7 @@ Capacity: 20 points · Committed: 17
 
 Add auto-save, rich text formatting and keyword search
 
-Capacity: 20 points · Committed: 20
+Capacity: 20 points · Committed: 21
 
 | Key | Type | Title | Points | Role | Depends on |
 |---|---|---|---|---|---|
@@ -50,6 +50,9 @@ Capacity: 20 points · Committed: 20
 | ↳ US-017-T1 | Task | Add eye icon and toggle state to password input | — | frontend-agent | — |
 | ↳ US-017-T2 | Task | Style and accessibility pass for the toggle control | — | frontend-agent | — |
 | ↳ US-017-T3 | Task | Test toggle behaviour | — | qa-agent | — |
+| US-018 | Story | Add border styling to Create Account input fields | 1 | frontend-agent | — |
+| ↳ US-018-T1 | Task | Add CSS border to input fields | — | frontend-agent | — |
+| ↳ US-018-T2 | Task | Visual regression check | — | qa-agent | — |
 
 ## Sprint 4: Sprint 4
 
